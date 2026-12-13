@@ -58,7 +58,11 @@ godot --headless --path . --script res://tests/generator_smoke.gd
 
 The old tests explicitly check score, fixed clocks, old spawner cadence, fixed map height and timeout Phase.LOST; baseline tests are not assertions of final design. Replace obsolete expectations in the phase that changes them, without deleting valid regression coverage. Existing test coverage includes overlap/fades/collision, normalized diagonals, pause, completion, camera bounds, campaign retry/game over, code validation, projectile speed/cooldown/viewport, 96 deterministic generated maps and seed entry. These are test scripts observed in the repo; not tests run by this audit.
 
-## Artwork progress — jungle batch 1
+## Artwork progress — jungle v2 visual slice
+
+The user approved upgrading presentation to native 32px art and 64px displayed cells, with the same 12×12 gameplay viewport and tile-based simulation. V2 assets and reversible renderer are integrated on main: [jungle v2 guide](../art/jungle/v2/README.md). Eight matched ground variants, eight matched wall bases, eight matched transparent canopy variants, four two-cell canopy pairs, eight decorative sprites, and one east-facing chameleon candidate. Project design canvas 1024×896. Existing animated mascot temporarily enlarged; replacement art not yet approved. Static PNG/source checks passed for 82,944 pixels; engine compile/import, gameplay smoke tests and user screenshot review pending. Both modes use the draft look; old terrain renderer can be toggled for comparison. No simulation changes.
+
+## Artwork progress — jungle batch 1 (historical)
 
 Native draft terrain atlas and reversible visual-only renderer are committed: [art/jungle/README.md](../art/jungle/README.md). Eight paired floor variants, eight paired wall variants and eight transparent decorations. PNG/source pixel equality checked for all 10,240 pixels; no local Godot run. Floor/wall preview enabled in graybox; remaining sprites and user visual approval pending. Decoration placement and game rules unchanged.
 
