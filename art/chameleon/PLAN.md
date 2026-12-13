@@ -1,5 +1,7 @@
 # Theme and art production plan
 
+> **Historical decision log:** [current specification](../../docs/GAME_SPEC.md) and [implementation roadmap](../../docs/IMPLEMENTATION.md) consolidate decisions 1–158. Use those for implementation; earlier superseded rules and draft art notes are retained as provenance. Current mascot atlas is a rejected draft awaiting replacement.
+
 ## 1. Creative brief
 **Approved core theme:** a mysterious force has stolen the world's colors. A magical green chameleon restores them, one tile at a time. Enemies try to stop him, not undo his work. Every eligible square becomes painted as the chameleon moves. Normal completion means no unresolved eligible tile objectives remain (restored by traversal or resolved by approved explosive-tile destruction); the approved warp door is a separate stage-skip route whose transition and presentation remain open. The timer is the arcade challenge. A story villain or explanation for the timer is intentionally not locked. Game name and mascot name are TBD.
 
