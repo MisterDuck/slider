@@ -7,6 +7,8 @@ const ChameleonFrames = preload("res://art/chameleon/sprites/chameleon_frames.tr
 const JungleArt = preload("res://art/jungle/jungle_renderer.gd")
 const JungleV2 = preload("res://art/jungle/v2/jungle_renderer.gd")
 const JungleV3 = preload("res://art/jungle/v3/jungle_renderer.gd")
+const JungleV4 = preload("res://art/jungle/v4/jungle_polish.gd")
+const USE_JUNGLE_V4 := true # backdrop, connected boundaries, pixel shadows and HUD
 const MascotV3 = preload("res://art/jungle/v3/chameleon_frames.tres")
 const USE_JUNGLE_V3 := true # compare distinct objects and longer boundary panels
 const USE_MASCOT_V3 := true # provisional animated art; false restores legacy
@@ -696,6 +698,8 @@ func _draw() -> void:
 		return
 	var viewport := Rect2(VIEW_ORIGIN, Vector2.ONE * VIEW_CELLS * CELL)
 	var camera_x := _camera_x()
+	if USE_JUNGLE_ART and USE_JUNGLE_V2 and USE_JUNGLE_V3 and USE_JUNGLE_V4:
+		JungleV4.draw_backdrop(self, Rect2(Vector2.ZERO, CANVAS_SIZE), viewport, scenery_fade)
 	draw_rect(viewport, Color("#172936"))
 	for y in rows.size():
 		for x in rows[y].length():
@@ -708,7 +712,10 @@ func _draw() -> void:
 				var tile_fade: float = scenery_fade if is_wall else (visual_fades.get(cell, 0.0) if clean_cells.has(cell) else 0.0)
 				if USE_JUNGLE_V2:
 					if USE_JUNGLE_V3 and is_wall:
-						JungleV3.draw_wall(self, rows, cell, tile_rect, viewport, tile_fade)
+						if USE_JUNGLE_V4 and JungleV3.is_boundary(rows, cell):
+							JungleV4.draw_boundary(self, rows, cell, tile_rect, viewport, tile_fade)
+						else:
+							JungleV3.draw_wall(self, rows, cell, tile_rect, viewport, tile_fade)
 					else:
 						JungleV2.draw_base(self, cell, tile_rect, viewport, is_wall, tile_fade)
 				else:
@@ -753,6 +760,9 @@ func _draw() -> void:
 				var tile_rect := Rect2(VIEW_ORIGIN + Vector2(x * CELL - camera_x, y * CELL), Vector2(CELL, CELL))
 				if tile_rect.intersects(viewport):
 					JungleV2.draw_canopy(self, rows, cell, tile_rect, viewport, scenery_fade)
+	# Shadow is purely visual, drawn beneath the existing animated sprite.
+	if USE_JUNGLE_V4:
+		JungleV4.draw_shadow(self, VIEW_ORIGIN + player_pos * CELL - Vector2(camera_x, 0), viewport)
 	# Existing object pass; the AnimatedSprite2D child renders above this node.
 	if preset < 0 and not time_pickup_collected and time_pickup_pos.x >= 0:
 		var clock_center := VIEW_ORIGIN + (Vector2(time_pickup_pos) + Vector2(0.5, 0.5)) * CELL - Vector2(camera_x, 0)
@@ -780,6 +790,9 @@ func _draw() -> void:
 
 
 func _draw_split_hud() -> void:
+	if USE_JUNGLE_V4:
+		JungleV4.draw_hud(self, preset, campaign_level + 1, LEVELS.size(), seed, remaining, lives, dirty_count)
+		return
 	var font := ThemeDB.fallback_font
 	var ink := Color("#e7ead6")
 	var muted := Color("#9bad9a")
