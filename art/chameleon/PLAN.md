@@ -4,6 +4,8 @@
 **Approved core theme:** a mysterious force has stolen the world's colors. A magical green chameleon restores them, one tile at a time. Enemies try to stop him, not undo his work. Every eligible square becomes painted as the chameleon moves. Completion means no unpainted squares remain; the timer is the arcade challenge. A story villain or explanation for the timer is intentionally not locked. Game name and mascot name are TBD.
 
 ### Confirmed by discussion
+- **Shadow Puff movement (decision 10): slow wandering.** It roams somewhat unpredictably rather than following a fixed patrol route or actively chasing the player. Proposed implementation: choose valid directions at intervals, respect walls and avoid erratic frame-by-frame direction changes; speed, turn cadence, animation and spawn rules are to be tuned. It never removes restored color. Keep new enemy behavior out of certified generated maps until supported by the verifier.
+- **Basic enemy (decision 9): Shadow Puff.** The first common enemy is a small, jagged, puff-shaped shadow creature with a cute-but-sinister expression. Keep the silhouette compact, the detail minimal, and the eyes contrasting; dark purple/charcoal is the proposed palette. Final sprite and animation remain open.
 - **Enemy appearance (decision 8): simple, cute but sinister.** Favor compact, playful silhouettes with a slightly eerie or mischievous expression, rendered as very simple classic 8-bit arcade sprites. Use minimal detail, chunky pixels, few flat colors and no gradients or elaborate shading. Each creature must read immediately at gameplay size and be distinguishable by silhouette rather than palette swaps alone. Dark charcoal/deep purple bodies and bright cream/yellow eyes are a proposed shared palette to test, not individually approved color choices. Avoid horror realism, overly elaborate anatomy, and details that disappear at 16×16. Final sprites and individual enemy mechanics remain open.
 - **Enemy identity (decision 7): varied shadow creatures.** Enemies are a family of shadow creatures associated with the mysterious force that stole the world's colors. Create several genuinely distinct silhouettes, movement animations and gameplay roles, rather than merely recoloring one sprite. A shared dark palette and contrasting eyes/accents are proposed visual cues, subject to sprite review; follow the simple, cute-but-sinister style of decision 8. Individual enemy types, attacks and behavior remain proposals until approved. No enemy can undo tile restoration or remove color from the world during play.
 - **Faded world presentation (decision 6):** at level start, nonpaintable environmental scenery (trees, walls, rocks and similar obstacles) retains muted, partially desaturated colors, while unvisited playable floor tiles are grayscale. Restored playable tiles regain their vibrant natural palette via the approved gradual fade. Upon successful level completion, surrounding scenery gradually regains its full natural colors as a visual reward, without altering collision, objectives, scoring or the logical victory time. No splash, particles, flash or paint trail for restoration. The mascot remains green with its rainbow crest; enemies and pickups retain distinct readable gameplay palettes. Exact saturation levels and completion fade duration are playtest tuning, not approved constants.
@@ -29,7 +31,7 @@ Use native 16×16 tiles and sprite cells; one-pixel dark outline, flat palette, 
 | Painted floor | Color restored | Original vibrant palette, same material and texture; redundant state cue |
 | Wall | Impassable stone | Dark outlined raised block |
 | Basic projectile | Paint pellet | Bright pink compact blob |
-| Patrol enemy | Shadow creature (first draft: blob) | Distinct dark silhouette, contrasting eyes; final sprite pending |
+| Basic enemy | Shadow Puff (slow wandering) | Compact jagged shadow silhouette, contrasting eyes; final sprite pending |
 | Score pickup | Pigment crystal | Golden diamond |
 | Time limit | Race to restore | HUD countdown; low-time cue later |
 | Level complete | Color restored | Completion presentation TBD; no tile-restoration splash |
@@ -41,14 +43,15 @@ Painting is a visual response to the existing overlap rule, not a new paint trai
 ### Enemy family concepts (proposed, not approved individually)
 | Candidate | Silhouette | Potential behavior |
 |---|---|---|
-| Shadow Blob | Round, squat blob | Simple patrol |
+| Shadow Puff (approved first enemy) | Compact, jagged puff | Slow wandering; no active chase |
+| Shadow Blob (candidate) | Round, squat blob | Simple patrol |
 | Shadow Stalker | Narrow, pointed, hunched creature | Pursues the player |
 | Shadow Crawler | Low, wide creature with short legs | Scuttles along a route |
 | Shadow Brute | Broad, blocky body | Slow, difficult-to-defeat threat |
 | Shadow Wisp | Floating, tapered form | Drifts over obstacles, if rules permit |
 | Shadow Serpent | Short segmented silhouette | Straight-line bursts |
 
-These are candidates, not a required roster or committed mechanics. Give each an identifiable silhouette at native resolution, not color alone. Introduce types gradually and retain the certified generated-mode restrictions. None may unpaint tiles.
+Only Shadow Puff and its slow-wandering movement are approved; other entries are candidates, not a required roster or committed mechanics. Give each an identifiable silhouette at native resolution, not color alone. Introduce types gradually and retain the certified generated-mode restrictions. None may unpaint tiles.
 
 ## 3. World concepts (traditional adventure direction approved; examples proposed)
 | World | Unpainted | Painted | Obstacles / decoration |
