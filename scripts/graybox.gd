@@ -5,11 +5,14 @@ const Generator = preload("res://scripts/level_generator.gd")
 const Rules = preload("res://scripts/tile_rules.gd")
 const ChameleonFrames = preload("res://art/chameleon/sprites/chameleon_frames.tres")
 const JungleArt = preload("res://art/jungle/jungle_renderer.gd")
-const USE_JUNGLE_ART := true # Visual-only draft preview; false restores old floor/walls.
+const JungleV2 = preload("res://art/jungle/v2/jungle_renderer.gd")
+const USE_JUNGLE_ART := true # false restores the old rectangle renderer.
+const USE_JUNGLE_V2 := true # false compares the previous 16px jungle artwork.
 
-const CELL := 44
+const CELL := 64 # presentation pixels only; simulation remains in tiles.
 const VIEW_CELLS := 12
-const VIEW_ORIGIN := Vector2(216, 132)
+const VIEW_ORIGIN := Vector2(128, 96)
+const CANVAS_SIZE := Vector2(1024, 896)
 const SPEED := 4.0 # Tile widths per second; initial estimate from the reference video.
 const ENEMY_SPEED := 1.5
 const SPAWN_SPEED := 1.2
@@ -101,7 +104,7 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_setup_input()
 	hud = Label.new()
-	hud.position = Vector2(172, 55)
+	hud.position = Vector2(128, 20)
 	hud.add_theme_font_size_override("font_size", 23)
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -109,7 +112,7 @@ func _ready() -> void:
 	player_visual = AnimatedSprite2D.new()
 	player_visual.sprite_frames = ChameleonFrames
 	player_visual.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	player_visual.scale = Vector2(2.0, 2.0)
+	player_visual.scale = Vector2(4.0, 4.0) # temporary larger legacy sprite; replacement pose awaits approval
 	add_child(player_visual)
 	_load_fixed()
 	_update_hud()
@@ -681,7 +684,7 @@ func _update_hud() -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, Vector2(960, 720)), Color("#101c26"))
+	draw_rect(Rect2(Vector2.ZERO, CANVAS_SIZE), Color("#101c26"))
 	if phase == Phase.TITLE or phase == Phase.SEED_ENTRY or phase == Phase.CODE_ENTRY:
 		return
 	var viewport := Rect2(VIEW_ORIGIN, Vector2.ONE * VIEW_CELLS * CELL)
@@ -696,10 +699,13 @@ func _draw() -> void:
 					continue
 				var is_wall: bool = rows[y][x] == "#"
 				var tile_fade: float = scenery_fade if is_wall else (visual_fades.get(cell, 0.0) if clean_cells.has(cell) else 0.0)
-				JungleArt.draw_cell(self, cell, tile_rect, viewport, is_wall, tile_fade)
+				if USE_JUNGLE_V2:
+					JungleV2.draw_base(self, cell, tile_rect, viewport, is_wall, tile_fade)
+				else:
+					JungleArt.draw_cell(self, cell, tile_rect, viewport, is_wall, tile_fade)
 				# Preserve the existing immediate, non-color restoration marker.
 				if not is_wall and clean_cells.has(cell):
-					var mark := Rect2(VIEW_ORIGIN + Vector2(x * CELL + 32 - camera_x, y * CELL + 34), Vector2(5, 3))
+					var mark := Rect2(tile_rect.position + Vector2(CELL - 12, CELL - 10), Vector2(6, 4))
 					if mark.intersects(viewport):
 						draw_rect(mark.intersection(viewport), Color("#e0e6bc"))
 				continue
@@ -726,6 +732,18 @@ func _draw() -> void:
 					var status_mark := Rect2(VIEW_ORIGIN + Vector2(x * CELL + 32 - camera_x, y * CELL + 34), Vector2(5, 3))
 					if status_mark.intersects(viewport):
 						draw_rect(status_mark.intersection(viewport), Color("#e0e6bc"))
+	# Second visual pass: organic scenery above wall bases, but confined to
+	# blocked cells so no required tile, player route or pickup is obscured.
+	if USE_JUNGLE_ART and USE_JUNGLE_V2:
+		for y in rows.size():
+			for x in rows[y].length():
+				if rows[y][x] != "#":
+					continue
+				var cell := Vector2i(x, y)
+				var tile_rect := Rect2(VIEW_ORIGIN + Vector2(x * CELL - camera_x, y * CELL), Vector2(CELL, CELL))
+				if tile_rect.intersects(viewport):
+					JungleV2.draw_canopy(self, rows, cell, tile_rect, viewport, scenery_fade)
+	# Existing object pass; the AnimatedSprite2D child renders above this node.
 	if preset < 0 and not time_pickup_collected and time_pickup_pos.x >= 0:
 		var clock_center := VIEW_ORIGIN + (Vector2(time_pickup_pos) + Vector2(0.5, 0.5)) * CELL - Vector2(camera_x, 0)
 		if viewport.has_point(clock_center):
