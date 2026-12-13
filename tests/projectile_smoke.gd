@@ -60,7 +60,7 @@ func _run() -> void:
 	game.enemy_pos = Vector2(17.6, 1.5) # Center is offscreen, despite edge proximity.
 	game.shots.append({"pos": Vector2(17.1, 1.5), "dir": Vector2.RIGHT})
 	game._tick_projectile(0.05)
-	if not game.enemy_active or game.score != 0 or not game.shots.is_empty():
+	if not game.enemy_active or not game.shots.is_empty():
 		_fail("A partially overlapping offscreen enemy must not be hit past the viewport edge.")
 		return
 	game._load_campaign(1)
@@ -71,7 +71,7 @@ func _run() -> void:
 	game._fire()
 	game.player_pos = Vector2(24.5, 1.5) # Camera scrolls away before the shot moves.
 	game._tick_projectile(1.0)
-	if not game.shots.is_empty() or not game.enemy_active or game.score != 0:
+	if not game.shots.is_empty() or not game.enemy_active:
 		_fail("A shot left outside the current viewport must vanish without hitting an offscreen enemy.")
 		return
 	print("PASS: manual shots, pause/cooldown, 8 tiles/s, viewport range, offscreen safety")

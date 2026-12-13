@@ -109,9 +109,9 @@ This art task can run alongside gameplay work. Do not spend time polishing exist
 
 ## Phase 1 — core session and legacy cleanup
 
-- [ ] Remove score fields, increments, HUD labels, time bonuses, score rollback and tests of points; preserve objective counting and the starting-cell visual fade behavior (currently coupled to award_score parameter).
+- [ ] Score removal implemented in source: removed fields, increments, HUD labels, bonuses, rollback and obsolete point assertions; renamed fade parameter. Runtime verification pending.
 - [ ] Separate immutable level definition from attempt state; single session owner commits at most one terminal outcome per tick. Document and test provisional same-tick priority.
-- [ ] Unify hit and timeout: one life loss, retry same layout with full initial timer/objectives/terrain/enemies, clear pending state/effects; game over at zero. Remove free restart exploits from normal player flow or make debug restart explicit.
+- [ ] Contact/timeout life-loss guard, same-level retry, zero-life game over and removal of free pause/R restart implemented in source; runtime verification pending. Future effects/pickups must integrate.
 - [ ] Carry lives on advancement; implement max 9, uncapped extra time, designer timer default 120, low-time cues. Preserve 3-life code starts.
 - [ ] Keep normalized movement, camera, painting and projectile regression coverage. Refactor with minimal behavior changes; use existing tile_rules as shared geometry foundation.
 - [ ] Extract data-driven level definitions for current three fixtures without silently changing layouts; add world/roster metadata and immutable IDs.
@@ -233,3 +233,7 @@ User provided a new runtime screenshot and reported the previous joins look a li
 ### Approved diagonal corner bleed
 
 User requested slight visual extension into the two intervening unactivated squares for a truly connected diagonal path. Implemented small cached 8×8 native-pixel corner overlays, sampling each target cell's own live material with a bounded irregular radial mask. Requires two actual restored side neighbors per corner, follows the weaker donor fade and fades away as target restoration progresses. No logical paint/count/collision change, no wall/portal donors, no propagation or center/side-midpoint color. Added four-corner eligibility, fade, bounds and texture reuse assertions. Updated GAME_SPEC.md, CURRENT_STATUS.md and renderer guide. Godot runtime and visual review pending.
+
+
+### Core session cleanup (2026-12-13)
+User confirmed diagonal corner bleed looks better and redirected work to gameplay before more biomes. Removed scoring, unified guarded life loss and timeout/contact priority, prevented contact overriding victory, removed free retry during pause/play, retained lives on retry/advance, uncapped legacy clock. Existing fixture times retained with 120s default. Updated four gameplay smoke scripts and README. No Godot runtime/baseline or post-change tests executed. Phase 1 remains open; enemies and pickup redesign not implemented yet.

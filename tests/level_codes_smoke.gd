@@ -57,11 +57,10 @@ func _run() -> void:
 	if game.code_text != game.LEVEL_CODES[1]:
 		_fail("Keyboard entry should accept lower case and normalize to upper case.")
 		return
-	game.score = 987
 	game.lives = 1
 	game._unhandled_input(_key(KEY_ENTER))
-	if game.phase != 1 or game.campaign_level != 1 or game.lives != game.RUN_LIVES or game.score != 0 or not game.shots.is_empty():
-		_fail("A code must start at its level with three lives, zero score and no active ability.")
+	if game.phase != 1 or game.campaign_level != 1 or game.lives != game.RUN_LIVES or not game.shots.is_empty():
+		_fail("A code must start at its level with three lives and no active ability.")
 		return
 	game.phase = 0
 	game.menu_index = game.MENU.find("Enter level code")
@@ -71,7 +70,7 @@ func _run() -> void:
 		game._unhandled_input(_pad(JOY_BUTTON_A))
 	game.code_index = game.CODE_ALPHABET.length() + 1 # PLAY
 	game._unhandled_input(_pad(JOY_BUTTON_A))
-	if game.phase != 1 or game.campaign_level != 2 or game.score != 0 or game.lives != game.RUN_LIVES:
+	if game.phase != 1 or game.campaign_level != 2 or game.lives != game.RUN_LIVES:
 		_fail("The controller keypad must launch a fresh run at the entered level.")
 		return
 	print("PASS: unique level codes, win display, invalid input, keyboard/controller fresh starts")

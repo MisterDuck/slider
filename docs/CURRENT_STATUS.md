@@ -3,7 +3,7 @@
 Last updated: 2026-12-13. This file is the concise resume point for a new chat or coding agent. The authoritative rules are [GAME_SPEC.md](GAME_SPEC.md); roadmap and historical implementation evidence are in [IMPLEMENTATION.md](IMPLEMENTATION.md). Update this handoff on each subsequent implementation commit.
 
 ## Current focus
-Jungle theme polish and smooth horizontal scrolling in the Godot prototype. User wants organic ground, blockers and perimeter, not a collection of isolated squares. Visual approval is still pending. Preserve gameplay, collision, map geometry and movement speed during art work.
+Core gameplay implementation takes priority over more biome art. User reviewed the latest diagonal corner extension in-game and said it looks better; earlier scrolling performance was confirmed good. Retain Jungle as the gameplay test environment; no Desert work was committed. Complete session cleanup, enemies, weapons, pickups, special terrain, then first-world vertical slice before expanding themes.
 
 ## Decisions to retain
 - Unrestored required ground is predominantly grey (approved exception: small diagonal corner wedges between two restored side neighbors, with no logical activation); restored ground reveals different natural material textures, not a simple hue shift. Keep the same underlying material identity.
@@ -32,12 +32,10 @@ Jungle theme polish and smooth horizontal scrolling in the Godot prototype. User
 
 - Latest diagonal corner bleed: user explicitly requested color extending slightly into the two intervening gray corners. Implemented an 8×8 native-pixel maximum patch with tapered organic alpha, same local live material, weaker-neighbor fade, no wall/portal donors and no propagation. Cache tiny corner textures per cell/orientation; normal restoration gradually replaces the hint. Objective state, movement, collision and painting unchanged. Updated authoritative GAME_SPEC.md to record the exception. Regression assertions added; runtime and user visual approval pending.
 
+- Core session cleanup: removed score fields, increments, bonuses and HUD labels; separated spawn-cell fade from scoring. Contact and timeout share a guarded life-loss method. Provisional outcome priority is timeout, then final restoration, then combat/contact. Victory clears enemies and shots. Pause resumes without resetting; R/X cannot grant free retries. Fixed clock fixture is uncapped, 120s default and cap constant 9 introduced; existing fixture durations retained. Tests updated but not executed.
+
 ## Verification / next action
-Godot executable and local working tree were unavailable to the chat agent. Changes are committed to main, not locally runtime-tested. Pull, import, run the existing smoke scripts, and review actual gameplay before further art changes. In particular:
-1. User confirmed scrolling performance is good. Recheck after the diagonal patch: compare frame times including when several tiles restore and at victory. Check other directions and campaign/generated maps. Warmup budget is soft, not a guaranteed cap.
-2. First review the new corner bleed between diagonal pairs in all four directions, verify gray tile centers and objective counts remain unchanged, and review the broader diagonal-only joins and determine whether the restored path is clear at normal gameplay scale; then review rounded exposed corners and the new material variety (look for repeated root/stone motifs and distracting material seams), then interior blockers, both ends of the world, corners and borders, grey/partially restored/fully restored transitions. Verify no obscured walkable space, clipping at actual corners, or visual seams.
-3. Run all existing gameplay and jungle tests; especially jungle_organic_floor_smoke.gd and jungle_integrated_smoke.gd. These contain pixel-reference, edge-continuity, perimeter-alpha and shadow-bound assertions, but have not been executed.
-4. If performance remains poor, profile _base_for, _masked_for, texture_for, texture uploads and victory fades before additional changes. If art still needs work, prioritize foliage silhouette/obstacle clarity and perimeter joins, then material variety. Only move on to new biomes after user review.
+Godot executable and local working tree unavailable. Existing user screenshots verify earlier prototype rendering, not the new session changes. Pull, import and run gameplay and jungle smoke scripts. Next coding task: finish Phase 1 (immutable fixture data/attempt separation, remaining low-time warning cues, outcome verification), then implement Shadow Puff with generalized enemy collection. Do not expand biomes until Jungle gameplay vertical slice passes its gate. Fixed clocks, patrol enemies, portal timing and generated preview progression remain legacy fixtures; replace in their dedicated phases. Preserve corner bleed and scrolling cache.
 
 Local pull command (PowerShell):
 ```powershell

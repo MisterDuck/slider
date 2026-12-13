@@ -29,11 +29,10 @@ func _run() -> void:
 	if not board.clean_cells.has(restored) or board.visual_fades.get(restored, -1.0) != 0.0:
 		_fail("A newly restored tile must change logically before the color fade begins.")
 		return
-	var score_before: int = board.score
 	board._process(0.2)
 	var midway: float = board.visual_fades[restored]
-	if midway < 0.49 or midway > 0.51 or board.dirty_count != first_count - 1 or board.score != score_before:
-		_fail("The visual fade must not change the logical objective or score.")
+	if midway < 0.49 or midway > 0.51 or board.dirty_count != first_count - 1:
+		_fail("The visual fade must not change the logical objective.")
 		return
 	board.phase = 2 # PAUSED
 	board._process(1.0)
@@ -112,8 +111,8 @@ func _run() -> void:
 		return
 	board.phase = 1
 	board._physics_process(board.START_TIME)
-	if board.phase != 4: # LOST
-		_fail("The timer must end the active level.")
+	if board.phase != 4 or board.lives != board.RUN_LIVES - 1: # LOST
+		_fail("The timer must end the active attempt and cost exactly one life.")
 		return
 	print("PASS: overlap threshold, diagonal speed/corners, map completion, restart, pause, timeout")
 	quit(0)

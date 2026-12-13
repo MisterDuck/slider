@@ -1,5 +1,5 @@
 extends SceneTree
-## Validates progression and the first original score/combat loop.
+## Validates progression, attempt outcomes and legacy combat fixtures.
 
 const Generator = preload("res://scripts/level_generator.gd")
 
@@ -23,7 +23,6 @@ func _run() -> void:
 		var route: Array[Vector2i] = []
 		var visited: Dictionary = {}
 		_build_route(game.rows, game.player, visited, route)
-		var expected_score: int = game.score_at_level_start + game.dirty_count * game.TILE_POINTS
 		if game.rows.size() != game.VIEW_CELLS or game.rows[0].length() <= game.VIEW_CELLS:
 			_fail("Campaign stages must be wide and fit the fixed-height viewport.")
 			return
@@ -44,22 +43,21 @@ func _run() -> void:
 		if game.dirty_count != 0 or game.phase != 3:
 			_fail("Campaign level %d has unreachable dirty tiles." % [level_index + 1])
 			return
-		if game.score < expected_score:
-			_fail("Restored tiles in campaign level %d must award points." % [level_index + 1])
-			return
-	game.score = 0
+	game.lives = game.RUN_LIVES
 	game._load_campaign(0)
 	game.phase = 1
+	var count_before: int = game.dirty_count
 	game._move(Vector2.RIGHT, 1.0)
 	game._move(Vector2.LEFT, 1.0)
 	game._move(Vector2.RIGHT, 1.0)
-	if game.score != game.TILE_POINTS:
-		_fail("Restoring a tile must score once; repeated crossing must not farm points.")
+	if game.dirty_count != count_before - 1:
+		_fail("Restoring a tile must resolve its objective exactly once.")
 		return
+	game.lives = 2
 	game.phase = 3 # WON
 	game._unhandled_input(_key(KEY_ENTER))
-	if game.campaign_level != 1 or game.phase != 1 or game.score != game.TILE_POINTS or not game.enemy_active:
-		_fail("Winning level one must advance with score intact.")
+	if game.campaign_level != 1 or game.phase != 1 or game.lives != 2 or not game.enemy_active:
+		_fail("Winning level one must advance with lives intact.")
 		return
 	var enemy_start: Vector2 = game.enemy_pos
 	game.phase = 2 # PAUSED
@@ -79,9 +77,10 @@ func _run() -> void:
 		_fail("Space must fire in active campaign gameplay instead of confirming a menu.")
 		return
 	game._tick_projectile(0.12)
-	if game.enemy_active or game.score != game.TILE_POINTS + 50:
-		_fail("A projectile should defeat the enemy and award points.")
+	if game.enemy_active:
+		_fail("A projectile should defeat the enemy.")
 		return
+	game.lives = game.RUN_LIVES
 	game._reset_board()
 	game.phase = 1
 	game.player_pos = game.enemy_pos
@@ -90,15 +89,15 @@ func _run() -> void:
 		_fail("Contact must cost one life and end the attempt.")
 		return
 	game._unhandled_input(_key(KEY_ENTER))
-	if game.phase != 1 or game.campaign_level != 1 or game.score != game.TILE_POINTS or not game.enemy_active:
-		_fail("Retry must restore the current stage and its starting score.")
+	if game.phase != 1 or game.campaign_level != 1 or game.lives != 2 or not game.enemy_active:
+		_fail("Retry must restore the current stage while retaining deducted lives.")
 		return
-	game.remaining = 5.0
+	game.remaining = game.level_time + 10.0
 	game.player_pos = Vector2(game.time_pickup_pos) + Vector2(0.5, 0.5)
 	game._collect_pickup()
 	game._collect_pickup()
-	if not game.time_pickup_collected or game.remaining != 5.0 + game.TIME_PICKUP_SECONDS:
-		_fail("The time pickup must add seconds once and only once.")
+	if not game.time_pickup_collected or game.remaining != game.level_time + 10.0 + game.TIME_PICKUP_SECONDS:
+		_fail("The temporary clock must add seconds once, without a timer cap.")
 		return
 	game._load_campaign(2)
 	game.phase = 1
@@ -158,7 +157,44 @@ func _run() -> void:
 	if game.phase != 1 or game.lives != game.RUN_LIVES or game.campaign_level != 0:
 		_fail("Starting a new run must restore all three lives at level one.")
 		return
-	print("PASS: 3 campaign maps, tile scoring/time pickup, spawner, three-life game over")
+	var initial_rows: Array[String] = game.rows.duplicate()
+	game._move(Vector2.RIGHT, 1.0)
+	var before_pause: int = game.dirty_count
+	var before_pos: Vector2 = game.player_pos
+	game.phase = 2
+	game._unhandled_input(_key(KEY_R))
+	game._unhandled_input(_key(KEY_ENTER))
+	if game.phase != 1 or game.dirty_count != before_pause or game.player_pos != before_pos:
+		_fail("Pause must resume without restoring the board or granting a free restart.")
+		return
+	game.remaining = 0.01
+	game.enemy_active = true
+	game.enemy_pos = game.player_pos
+	game._physics_process(0.02)
+	game._check_contact()
+	game._lose_life(true)
+	if game.phase != 4 or game.lives != 2:
+		_fail("Timeout wins the tick and costs one life even with simultaneous contact.")
+		return
+	game._unhandled_input(_key(KEY_ENTER))
+	if game.phase != 1 or game.lives != 2 or game.rows != initial_rows or game.remaining != game.level_time or game.dirty_count != count_before:
+		_fail("Timeout retry must reset the same level and retain deducted lives.")
+		return
+	game.phase = 3
+	game.enemy_active = true
+	game.enemy_pos = game.player_pos
+	game._check_contact()
+	if game.phase != 3 or game.lives != 2:
+		_fail("A committed victory cannot be overwritten by contact.")
+		return
+	game.phase = 1
+	game.lives = 1
+	game.remaining = 0.01
+	game._physics_process(0.02)
+	if game.phase != 7 or game.lives != 0:
+		_fail("Final timeout must end the run.")
+		return
+	print("PASS: campaign objectives, progression, contact/timeout, pause, uncapped clock and spawner fixtures")
 	quit(0)
 
 

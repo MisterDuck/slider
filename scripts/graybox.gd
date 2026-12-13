@@ -18,7 +18,7 @@ const USE_JUNGLE_V4 := true # backdrop, connected boundaries, pixel shadows and 
 const MascotV3 = preload("res://art/jungle/v3/chameleon_frames.tres")
 const USE_JUNGLE_V3 := true # compare distinct objects and longer boundary panels
 const USE_MASCOT_V3 := true # provisional animated art; false restores legacy
-const USE_SPLIT_HUD := true # visual-only; prototype score remains internal
+const USE_SPLIT_HUD := true
 const USE_JUNGLE_ART := true # false restores the old rectangle renderer.
 const USE_JUNGLE_V2 := true # false compares the previous 16px jungle artwork.
 
@@ -32,8 +32,9 @@ const SPAWN_SPEED := 1.2
 const SPAWN_FIRST_DELAY := 6.0
 const SPAWN_RETRY_DELAY := 12.0
 const TIME_PICKUP_SECONDS := 25.0
-const TILE_POINTS := 10 # Prototype balance; final values still need approval.
 const RUN_LIVES := 3
+const MAX_LIVES := 9
+const DEFAULT_LEVEL_TIME := 120.0
 const COLOR_FADE_SECONDS := 0.4 # Visual only; logical restoration remains immediate.
 const SCENERY_FADE_SECONDS := 0.8
 const FACING_NAMES := ["e", "se", "s", "sw", "w", "nw", "n", "ne"]
@@ -85,8 +86,6 @@ var rows: Array[String] = []
 var level_time := START_TIME
 var campaign_level := 0
 var lives := RUN_LIVES
-var score := 0
-var score_at_level_start := 0
 var time_pickup_pos := Vector2i(-1, -1)
 var time_pickup_collected := false
 var enemy_active := false
@@ -203,7 +202,6 @@ func _reset_board() -> void:
 			if rows[y][x] == ".":
 				dirty_count += 1
 	remaining = level_time
-	score = score_at_level_start
 	time_pickup_collected = false
 	enemy_active = preset < 0 and campaign_level > 0
 	enemy_pos = enemy_a
@@ -251,19 +249,18 @@ func _warm_jungle_ahead() -> void:
 			break
 
 
-func _paint_overlap(award_score: bool = true) -> void:
+func _paint_overlap(animate_fade: bool = true) -> void:
 	var painted := Rules.paint_overlaps(rows, player_pos, clean_cells)
 	dirty_count -= painted
 	if painted > 0:
 		for cell in clean_cells:
 			if not visual_fades.has(cell):
-				visual_fades[cell] = 0.0 if award_score else 1.0
-	if preset < 0 and award_score:
-		score += painted * TILE_POINTS
+				visual_fades[cell] = 0.0 if animate_fade else 1.0
 	if dirty_count == 0 and phase == Phase.PLAYING:
-		if preset < 0:
-			score += ceili(remaining) # Provisional level-end time bonus, once per clear.
 		phase = Phase.WON
+		enemy_active = false
+		spawned_enemy_active = false
+		shots.clear()
 
 
 func _process(delta: float) -> void:
@@ -316,6 +313,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("confirm") and not event.is_echo():
 		if phase == Phase.TITLE:
+			lives = RUN_LIVES
 			if menu_index == 5:
 				seed_text = ""
 				seed_preset = 1
@@ -327,9 +325,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				code_index = 0
 				phase = Phase.CODE_ENTRY
 			elif menu_index == 0:
-				lives = RUN_LIVES
-				score = 0
-				score_at_level_start = 0
 				_load_campaign(0)
 				phase = Phase.PLAYING
 			else:
@@ -338,7 +333,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			queue_redraw()
 			get_viewport().set_input_as_handled()
 		elif phase == Phase.WON or phase == Phase.LOST or phase == Phase.PAUSED or phase == Phase.HIT:
-			if phase == Phase.WON and preset < 0:
+			if phase == Phase.PAUSED:
+				phase = Phase.PLAYING
+			elif phase == Phase.WON and preset < 0:
 				if campaign_level + 1 < LEVELS.size():
 					_load_campaign(campaign_level + 1)
 					phase = Phase.PLAYING
@@ -363,12 +360,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_update_hud()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("restart") and not event.is_echo():
-		if phase == Phase.WON or phase == Phase.LOST or phase == Phase.PLAYING or phase == Phase.PAUSED or phase == Phase.HIT:
-			if preset >= 0:
-				phase = Phase.PLAYING if _load_generated(preset, randi()) else Phase.TITLE
-			else:
-				_reset_board()
-				phase = Phase.PLAYING
+		# Generated maps are still a debug preview, not the endless run.
+		# Only a completed preview may request another seed here.
+		if phase == Phase.WON and preset >= 0:
+			phase = Phase.PLAYING if _load_generated(preset, randi()) else Phase.TITLE
 			_update_hud()
 			queue_redraw()
 			get_viewport().set_input_as_handled()
@@ -472,8 +467,6 @@ func _start_code() -> void:
 		code_error = "Invalid level code."
 		return
 	lives = RUN_LIVES
-	score = 0
-	score_at_level_start = 0
 	_load_campaign(level_index)
 	phase = Phase.PLAYING
 	queue_redraw()
@@ -494,8 +487,7 @@ func _load_campaign(index: int) -> void:
 	seed = 0
 	campaign_level = index
 	var level: Dictionary = LEVELS[index]
-	level_time = level.time
-	score_at_level_start = score
+	level_time = float(level.get("time", DEFAULT_LEVEL_TIME))
 	time_pickup_pos = level.get("time_pickup", Vector2i(-1, -1))
 	emitter_pos = level.get("emitter", Vector2i(-1, -1))
 	enemy_a = level.get("enemy_a", Vector2.ZERO)
@@ -532,8 +524,6 @@ func _load_generated(next_preset: int, next_seed: int) -> bool:
 	seed = next_seed
 	rows = result.rows
 	level_time = result.time
-	score = 0
-	score_at_level_start = 0
 	time_pickup_pos = Vector2i(-1, -1)
 	emitter_pos = Vector2i(-1, -1)
 	_reset_board()
@@ -544,13 +534,17 @@ func _physics_process(delta: float) -> void:
 	if phase != Phase.PLAYING:
 		return
 	remaining = maxf(0.0, remaining - delta)
+	# Provisional terminal priority: timeout, final restoration, combat/contact.
 	if remaining <= 0.0:
-		phase = Phase.LOST
+		_lose_life(true)
 		_update_hud()
 		return
 	var direction := _direction()
 	if direction != Vector2.ZERO:
 		_move(direction, SPEED * delta)
+	if phase != Phase.PLAYING:
+		_update_hud()
+		return
 	shot_cooldown = maxf(0.0, shot_cooldown - delta)
 	_tick_projectile(delta)
 	_tick_enemy(delta)
@@ -595,7 +589,8 @@ func _move(direction: Vector2, distance: float) -> void:
 		player_pos = candidate
 		player = Vector2i(floori(player_pos.x), floori(player_pos.y))
 		_paint_overlap()
-		_collect_pickup()
+		if phase == Phase.PLAYING:
+			_collect_pickup()
 		left -= step_size
 	queue_redraw()
 
@@ -603,7 +598,7 @@ func _move(direction: Vector2, distance: float) -> void:
 func _collect_pickup() -> void:
 	if preset < 0 and not time_pickup_collected and time_pickup_pos.x >= 0 and player_pos.distance_to(Vector2(time_pickup_pos) + Vector2(0.5, 0.5)) <= 0.45:
 		time_pickup_collected = true
-		remaining = minf(remaining + TIME_PICKUP_SECONDS, level_time + TIME_PICKUP_SECONDS)
+		remaining += TIME_PICKUP_SECONDS
 		queue_redraw()
 
 
@@ -642,13 +637,11 @@ func _tick_projectile(delta: float) -> void:
 			if enemy_active and enemy_pos.x >= visible_left and enemy_pos.x < visible_right and enemy_pos.y >= 0.0 and enemy_pos.y < VIEW_CELLS and position.distance_to(enemy_pos) <= 0.42:
 				enemy_active = false
 				spent = true
-				score += 50
 				break
 			if spawned_enemy_active and spawned_enemy_pos.x >= visible_left and spawned_enemy_pos.x < visible_right and spawned_enemy_pos.y >= 0.0 and spawned_enemy_pos.y < VIEW_CELLS and position.distance_to(spawned_enemy_pos) <= 0.42:
 				spawned_enemy_active = false
 				spawn_timer = SPAWN_RETRY_DELAY
 				spent = true
-				score += 50
 				break
 			distance -= step_size
 		if spent:
@@ -685,12 +678,21 @@ func _tick_spawner(delta: float) -> void:
 	queue_redraw()
 
 
+func _lose_life(timed_out: bool = false) -> void:
+	if phase != Phase.PLAYING:
+		return
+	lives = maxi(0, lives - 1)
+	if lives == 0:
+		phase = Phase.GAME_OVER
+	else:
+		phase = Phase.LOST if timed_out else Phase.HIT
+
+
 func _check_contact() -> void:
-	if phase != Phase.PLAYING and phase != Phase.WON:
+	if phase != Phase.PLAYING:
 		return
 	if (enemy_active and player_pos.distance_to(enemy_pos) <= 0.52) or (spawned_enemy_active and player_pos.distance_to(spawned_enemy_pos) <= 0.52):
-		lives -= 1
-		phase = Phase.GAME_OVER if lives <= 0 else Phase.HIT
+		_lose_life()
 
 
 func _update_hud() -> void:
@@ -718,20 +720,20 @@ func _update_hud() -> void:
 				hud.text += " %s%-5s" % [">" if i == code_index else " ", key]
 		Phase.PLAYING:
 			if preset < 0:
-				hud.text = "Level: %d/%d   Dirty: %d   Time: %d   Score: %d   Lives: %d\nMove: WASD/Stick   Fire: Space/A   Pause: Esc/Start" % [campaign_level + 1, LEVELS.size(), dirty_count, ceili(remaining), score, lives]
+				hud.text = "Level: %d/%d   Dirty: %d   Time: %d   Lives: %d\nMove: WASD/Stick   Fire: Space/A   Pause: Esc/Start" % [campaign_level + 1, LEVELS.size(), dirty_count, ceili(remaining), lives]
 				if emitter_pos.x >= 0 and not spawned_enemy_active:
-					hud.text = "Level: %d/%d   Dirty: %d   Time: %d   Score: %d   Lives: %d\nSpawn in: %d   Fire: Space/A   Pause: Esc/Start" % [campaign_level + 1, LEVELS.size(), dirty_count, ceili(remaining), score, lives, ceili(spawn_timer)]
+					hud.text = "Level: %d/%d   Dirty: %d   Time: %d   Lives: %d\nSpawn in: %d   Fire: Space/A   Pause: Esc/Start" % [campaign_level + 1, LEVELS.size(), dirty_count, ceili(remaining), lives, ceili(spawn_timer)]
 			else:
 				hud.text = "Dirty: %d   Time: %d   Seed: %d v%d\nWASD / Arrows / Stick / D-pad    Esc / Start: pause" % [dirty_count, ceili(remaining), seed, Generator.VERSION]
 		Phase.PAUSED:
-			hud.text = "PAUSED   |   Esc / Start: resume   Enter / A: retry\nR / X: %s    Backspace / B: menu" % ["restart level" if preset < 0 else "new seed"]
+			hud.text = "PAUSED   |   Esc / Start or Enter / A: resume\nBackspace / B: menu"
 		Phase.WON:
 			if preset < 0:
 				hud.text = "LEVEL %d CLEAN!\n%s   Enter / A: %s     B: menu" % [campaign_level + 1, "Next level code: " + LEVEL_CODES[campaign_level + 1] if campaign_level + 1 < LEVELS.size() else "Campaign complete!", "next level" if campaign_level + 1 < LEVELS.size() else "finish campaign"]
 			else:
 				hud.text = "ALL TILES CLEAN!   Seed: %d v%d   |   Enter / A: retry\nR / X: new seed    Backspace / B: menu" % [seed, Generator.VERSION]
 		Phase.LOST:
-			hud.text = "TIME UP%s   |   Enter / A: retry\nR / X: %s    Backspace / B: menu" % ["   Seed: %d" % seed if preset >= 0 else "", "restart level" if preset < 0 else "new seed"]
+			hud.text = "TIME UP!   Lives left: %d   |   Enter / A: retry level\nBackspace / B: menu" % lives
 		Phase.HIT:
 			hud.text = "CAUGHT!   Lives left: %d   |   Enter / A: retry level\nBackspace / B: menu" % lives
 		Phase.GAME_OVER:
