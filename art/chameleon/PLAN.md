@@ -1,9 +1,10 @@
 # Theme and art production plan
 
 ## 1. Creative brief
-Working concept: a magical chameleon is restoring color to a world that has been drained of it. Every eligible square becomes painted as the chameleon moves. Completion means no unpainted squares remain; the timer is the arcade challenge. A story villain or explanation for the timer is intentionally not locked. Game name and mascot name are TBD.
+**Approved core theme:** a mysterious force has stolen the world's colors. A magical green chameleon restores them, one tile at a time. Enemies try to stop him, not undo his work. Every eligible square becomes painted as the chameleon moves. Completion means no unpainted squares remain; the timer is the arcade challenge. A story villain or explanation for the timer is intentionally not locked. Game name and mascot name are TBD.
 
 ### Confirmed by discussion
+- **Permanent painting within an attempt:** once a tile is painted, it stays painted until the level is reset/restarted. No enemy, hazard, or other mechanic can remove color from an already painted tile. Enemies may threaten or obstruct the player, subject to later enemy-design decisions. The remaining unpainted count never increases during an attempt.
 - Retro arcade / Game Gear-inspired 8-bit look, not modern detailed pixel art or smooth/vector character rendering.
 - Top-down camera; compact sprite, short body, curled tail.
 - Body remains green even when the painted surface or power-up color changes.
@@ -25,10 +26,10 @@ Use native 16×16 tiles and sprite cells; one-pixel dark outline, flat palette, 
 | Score pickup | Pigment crystal | Golden diamond |
 | Time limit | Race to restore | HUD countdown; low-time cue later |
 | Level complete | Color restored | Brief celebratory pixel splash later |
-| Possible future enemy | Eraser | Removes paint only if gameplay and solvability rules explicitly allow it |
+| Possible future enemy | Color thief's minion | Pursues or obstructs the chameleon; never removes painted tiles |
 | Possible future hazard | Slippery wet paint / ice | Distinct icon and texture; behavior TBD |
 
-Painting is a visual response to the existing overlap rule, not a new paint trail mechanic. Paint splash is transient FX, not authoritative state. Do not add recoloring enemies or hazards to generated levels until the verifier supports them.
+Painting is a visual response to the existing overlap rule, not a new paint trail mechanic. Paint splash is transient FX, not authoritative state. Recoloring or unpainting tiles is explicitly excluded from all modes. Generated levels remain on their certified ruleset until any new hazards or enemies can be verified.
 
 ## 3. World concepts (proposed)
 | World | Unpainted | Painted | Obstacles / decoration |
@@ -52,5 +53,6 @@ Each world can share the same gameplay IDs and have a separate tileset. Start wi
 - All runtime atlas cells are exactly 16×16 RGBA and transparent where appropriate, integer aligned with no bleed.
 - Use nearest filtering, no mipmaps, no lossy compression. Test current 44 px graybox cell rendering and an optional 3× integer 48 px logical cell in a separate visual pass; don't silently change current camera geometry.
 - Player visual center matches existing player_pos. Preserve 0.68-cell logical footprint and 60% overlap rule; no sprite-based collisions. Generated maps use the same logic as before.
+- Add a regression check when new enemy or hazard behavior is integrated: painted cells are never removed and remaining unpainted count never increases within an attempt, including enemy contact. Restart may reset progress normally.
 - Existing graybox, campaign and generator smoke tests continue to pass after future integration.
 - Visually inspect every direction and walk pose, and test native and enlarged sprite at gameplay speed. Do not present v0.1 as production-approved.
