@@ -2,6 +2,7 @@ extends RefCounted
 ## Continuous ground beneath blocked cells; no changes to collision.
 const V3 = preload("res://art/jungle/v3/jungle_renderer.gd")
 const Connected = preload("res://art/jungle/floor_v5/connected_renderer.gd")
+const Organic = preload("res://art/jungle/living_floor/organic_renderer.gd")
 const ATLAS: Texture2D = preload("res://art/jungle/integrated/foliage.png")
 const DIRS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 var atlas_image: Image
@@ -69,7 +70,7 @@ static func substrate(gray: Color, live: Color, states: Array[int], pixel: Vecto
 	return body
 
 
-func texture_for(organic: RefCounted, rows: Array[String], fades: Dictionary, cell: Vector2i, scenery_fade: float) -> Texture2D:
+func texture_for(organic: Organic, rows: Array[String], fades: Dictionary, cell: Vector2i, scenery_fade: float) -> Texture2D:
 	var origin := art_origin(rows, cell)
 	var sides := side_states(rows, fades, cell)
 	var scenery_step := clampi(roundi(scenery_fade * 8.0), 0, 8)
@@ -99,7 +100,7 @@ func texture_for(organic: RefCounted, rows: Array[String], fades: Dictionary, ce
 	return tex
 
 
-func draw_wall(canvas: CanvasItem, organic: RefCounted, rows: Array[String], fades: Dictionary, cell: Vector2i, dest: Rect2, viewport: Rect2, scenery_fade: float) -> void:
+func draw_wall(canvas: CanvasItem, organic: Organic, rows: Array[String], fades: Dictionary, cell: Vector2i, dest: Rect2, viewport: Rect2, scenery_fade: float) -> void:
 	var clipped := dest.intersection(viewport)
 	if not clipped.has_area():
 		return

@@ -58,7 +58,11 @@ godot --headless --path . --script res://tests/generator_smoke.gd
 
 The old tests explicitly check score, fixed clocks, old spawner cadence, fixed map height and timeout Phase.LOST; baseline tests are not assertions of final design. Replace obsolete expectations in the phase that changes them, without deleting valid regression coverage. Existing test coverage includes overlap/fades/collision, normalized diagonals, pause, completion, camera bounds, campaign retry/game over, code validation, projectile speed/cooldown/viewport, 96 deterministic generated maps and seed entry. These are test scripts observed in the repo; not tests run by this audit.
 
-## Artwork progress — organic floor joins
+## Artwork progress — integrated scenery
+
+User requested fewer square-looking blockers and less artificial perimeter after organic floor review. [Integrated scenery](../art/jungle/integrated/README.md) separates foliage from opaque backing, blends dark substrate into surrounding floor, softens true perimeter and removes the rigid board frame. All blockers/collision unchanged. Runtime tests and local review pending.
+
+## Artwork progress — organic floor joins (historical)
 
 User requested no brown dirt, blended material boundaries and irregular restoration edges that join as neighbors restore. [Organic floor renderer](../art/jungle/living_floor/ORGANIC.md) uses four materials, continuous world-space sampling, cached per-cell textures and neighbor-aware masks. Previous floor remains a comparison. No gameplay changes; runtime tests and performance review pending.
 
