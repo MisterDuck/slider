@@ -109,6 +109,9 @@ var visual_fades: Dictionary = {}
 var organic_floor := OrganicFloor.new()
 var integrated_scenery := IntegratedScenery.new()
 var scenery_fade := 0.0
+var jungle_warm_cells: Array[Vector2i] = []
+var jungle_warm_index := 0
+const JUNGLE_WARM_BUDGET_USEC := 2500
 var dirty_count := 0
 var remaining := START_TIME
 var hud: Label
@@ -213,6 +216,39 @@ func _reset_board() -> void:
 	shot_cooldown = 0.0
 	# The spawn cell is initially clean; subsequent visits never count twice.
 	_paint_overlap(false)
+	_prepare_jungle_cache()
+
+
+# Warm the initial viewport before gameplay; then prepare upcoming columns
+# incrementally, outside _draw. Current maps are at most 34 x 12 cells.
+func _prepare_jungle_cache() -> void:
+	jungle_warm_cells.clear()
+	jungle_warm_index = 0
+	integrated_scenery.cache.clear()
+	if not (USE_JUNGLE_ART and USE_JUNGLE_V2 and USE_JUNGLE_V3 and USE_JUNGLE_V4 and USE_CONNECTED_JUNGLE and USE_ORGANIC_FLOOR and JungleFloor.USE_LIVING_FLOOR and USE_INTEGRATED_SCENERY):
+		return
+	for x in range(rows[0].length()):
+		for y in range(rows.size()):
+			if x < rows[y].length() and rows[y][x] != "E":
+				jungle_warm_cells.append(Vector2i(x, y))
+	while jungle_warm_index < jungle_warm_cells.size() and jungle_warm_cells[jungle_warm_index].x < VIEW_CELLS + 1:
+		_warm_jungle_cell(jungle_warm_cells[jungle_warm_index])
+		jungle_warm_index += 1
+
+
+func _warm_jungle_cell(cell: Vector2i) -> void:
+	organic_floor._base_for(cell)
+	if rows[cell.y][cell.x] == "#":
+		integrated_scenery.texture_for(organic_floor, rows, visual_fades, cell, scenery_fade)
+
+
+func _warm_jungle_ahead() -> void:
+	var deadline := Time.get_ticks_usec() + JUNGLE_WARM_BUDGET_USEC
+	while jungle_warm_index < jungle_warm_cells.size():
+		_warm_jungle_cell(jungle_warm_cells[jungle_warm_index])
+		jungle_warm_index += 1
+		if Time.get_ticks_usec() >= deadline:
+			break
 
 
 func _paint_overlap(award_score: bool = true) -> void:
@@ -245,6 +281,8 @@ func _process(delta: float) -> void:
 			player_visual.play()
 		elif not walking:
 			player_visual.stop()
+	if phase == Phase.PLAYING:
+		_warm_jungle_ahead()
 	if phase == Phase.PLAYING or phase == Phase.WON:
 		var changed := false
 		for cell in visual_fades:
@@ -711,8 +749,10 @@ func _draw() -> void:
 		JungleV4.draw_backdrop(self, Rect2(Vector2.ZERO, CANVAS_SIZE), viewport, scenery_fade, not integrated)
 	if not integrated:
 		draw_rect(viewport, Color("#172936"))
+	var first_column := maxi(0, floori(camera_x / CELL))
+	var end_column := ceili(camera_x / CELL + VIEW_CELLS)
 	for y in rows.size():
-		for x in rows[y].length():
+		for x in range(first_column, mini(end_column, rows[y].length())):
 			var cell := Vector2i(x, y)
 			if USE_JUNGLE_ART and rows[y][x] != "E":
 				var tile_rect := Rect2(VIEW_ORIGIN + Vector2(x * CELL - camera_x, y * CELL), Vector2(CELL, CELL))
