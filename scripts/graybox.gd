@@ -107,10 +107,16 @@ const LEVELS := [
 const MENU := ["Handcrafted campaign", "Enter level code", "Generated: small", "Generated: medium", "Generated: large", "Play a seed"]
 const KEYPAD := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "DEL", "0", "PLAY"]
 const CODE_ALPHABET := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-const LEVEL_CODES := ["", "G7KM", "R5TD", "C4SP", "T5RN", "H6ZD", "P7FX"] # Each code starts a fresh run at its indexed level.
+const LEVEL_CODES := ["J1NG", "G7KM", "R5TD", "C4SP", "T5RN", "H6ZD", "P7FX"] # Each code starts a fresh run at its indexed level.
 enum Phase { TITLE, PLAYING, PAUSED, WON, LOST, SEED_ENTRY, HIT, GAME_OVER, CODE_ENTRY }
 
+const CELEBRATION_SECONDS := 2.0
+const WORLD_NAME := "Tropical Jungle"
 var phase: Phase = Phase.TITLE
+var celebration_left := 0.0
+var result_choice := 0
+var warning_tier := 0
+var warning_second := -1
 var menu_index := 0
 var keypad_index := 0
 var seed_text := ""
@@ -258,6 +264,10 @@ func _reset_board() -> void:
 	pickups.reset(preset < 0)
 	effects.clear()
 	warped = false
+	celebration_left = 0.0
+	result_choice = 0
+	warning_tier = 0
+	warning_second = -1
 	contact_latched = false
 	pickup_notice = ""
 	pickup_notice_left = 0.0
@@ -315,22 +325,37 @@ func _paint_overlap(animate_fade: bool = true) -> void:
 func _check_restoration_complete() -> void:
 	if dirty_count == 0 and phase == Phase.PLAYING:
 		phase = Phase.WON
+		celebration_left = CELEBRATION_SECONDS
+		result_choice = 0
+		_play_short_cue(523.25, 783.99)
 		enemy_system.clear()
 		shots.clear()
 		_equip_weapon("basic")
 		pickups.clear()
 		effects.clear()
 		teleport_bursts.clear()
+		_update_hud()
 
 
 func _process(delta: float) -> void:
 	if player_visual == null:
 		return
-	player_visual.visible = phase != Phase.TITLE and phase != Phase.CODE_ENTRY and phase != Phase.SEED_ENTRY
+	if phase == Phase.WON and celebration_left > 0.0:
+		celebration_left = maxf(0.0, celebration_left - delta)
+		queue_redraw()
+		if celebration_left <= 0.0:
+			_update_hud()
+	player_visual.visible = phase != Phase.TITLE and phase != Phase.CODE_ENTRY and phase != Phase.SEED_ENTRY and not _result_visible()
 	if player_visual.visible:
 		player_visual.position = VIEW_ORIGIN + player_pos * CELL - Vector2(_camera_x(), 0.0)
+		var celebrating := phase == Phase.WON and celebration_left > 0.0
+		if celebrating:
+			var elapsed := CELEBRATION_SECONDS - celebration_left
+			player_visual.position.y -= absf(sin(elapsed * TAU * 1.5)) * 16.0
 		var direction_index := posmod(roundi(atan2(facing.y, facing.x) / (PI / 4.0)), FACING_NAMES.size())
-		var walking := phase == Phase.PLAYING and (_direction() != Vector2.ZERO or terrain_moving)
+		if celebrating:
+			direction_index = posmod(direction_index + floori((CELEBRATION_SECONDS - celebration_left) * 8.0), FACING_NAMES.size())
+		var walking := celebrating or (phase == Phase.PLAYING and (_direction() != Vector2.ZERO or terrain_moving))
 		var animation_name: String = ("walk_" if walking else "idle_") + FACING_NAMES[direction_index]
 		if player_visual.animation != animation_name:
 			player_visual.play(animation_name)
@@ -362,6 +387,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if phase == Phase.CODE_ENTRY:
 		_code_input(event)
 		return
+	# The celebration is a terminal, noninteractive presentation.
+	if phase == Phase.WON and celebration_left > 0.0:
+		get_viewport().set_input_as_handled()
+		return
+	if _result_visible() and (event.is_action_pressed("move_up") or event.is_action_pressed("move_down")):
+		result_choice = 1 - result_choice
+		_update_hud()
+		get_viewport().set_input_as_handled()
+		return
 	# Explicit debug-only seam, never available on certified generated maps.
 	if ENABLE_DEBUG_WEAPON_KEYS and OS.is_debug_build() and phase == Phase.PLAYING and preset < 0 and event is InputEventKey and event.pressed:
 		var pickup_index := [KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10, KEY_F11, KEY_F12].find(event.physical_keycode)
@@ -369,6 +403,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			# Test a specific eligible mystery outcome using its normal pipeline.
 			_resolve_mystery(Pickups.MYSTERY_KINDS[pickup_index])
 			_update_hud()
+			get_viewport().set_input_as_handled()
+			return
+		if event.physical_keycode == KEY_7:
+			_debug_wall_crawler()
 			get_viewport().set_input_as_handled()
 			return
 		if event.physical_keycode == KEY_6:
@@ -420,7 +458,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			queue_redraw()
 			get_viewport().set_input_as_handled()
 		elif phase == Phase.WON or phase == Phase.LOST or phase == Phase.PAUSED or phase == Phase.HIT:
-			if phase == Phase.PAUSED:
+			if phase == Phase.WON and result_choice == 1:
+				phase = Phase.TITLE
+			elif phase == Phase.PAUSED:
 				phase = Phase.PLAYING
 			elif phase == Phase.WON and preset < 0:
 				if campaign_level + 1 < LEVELS.size():
@@ -435,7 +475,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			queue_redraw()
 			get_viewport().set_input_as_handled()
 		elif phase == Phase.GAME_OVER:
-			phase = Phase.TITLE
+			if result_choice == 1:
+				phase = Phase.TITLE
+			else:
+				lives = RUN_LIVES
+				if preset < 0:
+					_load_campaign(0)
+					phase = Phase.PLAYING
+				else:
+					phase = Phase.PLAYING if _load_generated(preset, randi()) else Phase.TITLE
 			_update_hud()
 			queue_redraw()
 			get_viewport().set_input_as_handled()
@@ -550,7 +598,7 @@ func _start_code() -> void:
 		code_error = "Enter all four characters."
 		return
 	var level_index := LEVEL_CODES.find(code_text)
-	if level_index <= 0 or level_index >= LEVELS.size():
+	if level_index < 0 or level_index >= LEVELS.size():
 		code_error = "Invalid level code."
 		return
 	lives = RUN_LIVES
@@ -975,6 +1023,8 @@ func _apply_pickup(kind: String) -> void:
 			return
 		"warp":
 			warped = true
+			celebration_left = 0.0
+			result_choice = 0
 			phase = Phase.WON
 			enemy_system.clear()
 			shots.clear()
@@ -1179,6 +1229,7 @@ func _lose_life(timed_out: bool = false) -> void:
 		return
 	lives = maxi(0, lives - 1)
 	if lives == 0:
+		result_choice = 0
 		phase = Phase.GAME_OVER
 	else:
 		phase = Phase.LOST if timed_out else Phase.HIT
@@ -1197,8 +1248,43 @@ func _check_contact() -> void:
 		_damage_player()
 
 
+func _result_visible() -> bool:
+	return phase == Phase.GAME_OVER or (phase == Phase.WON and celebration_left <= 0.0)
+
+
+func _tick_clock_warning() -> void:
+	if phase != Phase.PLAYING:
+		return
+	var tier := 4 if remaining <= 5.0 else (3 if remaining <= 10.0 else (2 if remaining <= 15.0 else (1 if remaining <= 30.0 else 0)))
+	var second := ceili(remaining)
+	if tier >= 2 and warning_tier < 2:
+		_play_short_cue(392.0, 294.0)
+	elif tier >= 3 and (warning_tier < 3 or second < warning_second):
+		_play_short_cue(660.0, 660.0)
+	warning_tier = tier
+	warning_second = second
+
+
+func _debug_wall_crawler() -> void:
+	var nav := enemy_rows if dynamic_floor.enabled else rows
+	var options := enemy_system.mystery_candidates(nav, _enemy_view(), player_pos)
+	for pos in options:
+		var cell := Vector2i(floori(pos.x), floori(pos.y))
+		for direction in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
+			if not Rules.can_occupy(nav, Vector2(cell + direction) + Vector2(0.5, 0.5)):
+				if enemy_system.spawn_enemy(nav, {"kind": "crawler", "pos": pos, "mode": "wall_follow"}):
+					pickup_notice = "WALL CRAWLER"
+					pickup_notice_left = 1.4
+					queue_redraw()
+					return
+
+
 func _update_hud() -> void:
-	hud.visible = not (USE_SPLIT_HUD and phase == Phase.PLAYING)
+	_tick_clock_warning()
+	var result := _result_visible()
+	hud.position = Vector2(218, 276) if result else Vector2(128, 20)
+	hud.add_theme_font_size_override("font_size", 28 if result else 23)
+	hud.visible = not (USE_SPLIT_HUD and phase == Phase.PLAYING) and not (phase == Phase.WON and celebration_left > 0.0)
 	queue_redraw() # Timer and phase changes redraw the split HUD even while stationary.
 	match phase:
 		Phase.TITLE:
@@ -1229,19 +1315,27 @@ func _update_hud() -> void:
 			hud.text = "PAUSED   |   Esc / Start or Enter / A: resume\nBackspace / B: menu"
 		Phase.WON:
 			if preset < 0:
-				hud.text = ("LEVEL %d WARPED!\n%s   Enter / A: %s     B: menu" if warped else "LEVEL %d CLEAN!\n%s   Enter / A: %s     B: menu") % [campaign_level + 1, "Next level code: " + LEVEL_CODES[campaign_level + 1] if campaign_level + 1 < LEVELS.size() else "Campaign complete!", "next level" if campaign_level + 1 < LEVELS.size() else "finish campaign"]
+				var final_level := campaign_level + 1 >= LEVELS.size()
+				var heading := "LEVEL %02d WARPED" % (campaign_level + 1) if warped else "LEVEL %02d RESTORED" % (campaign_level + 1)
+				var detail := "Next level code: " + LEVEL_CODES[campaign_level + 1] if not final_level else ("Test campaign complete (warp)" if warped else "Test campaign complete")
+				hud.text = "%s\n%s\nLives remaining: %d\n%s\n\n%s %s\n%s Return to Main Menu\n\nW/S or D-pad: choose    Enter/A: select" % [heading, WORLD_NAME, lives, detail, ">" if result_choice == 0 else " ", "Finish" if final_level else "Continue", ">" if result_choice == 1 else " "]
 			else:
-				hud.text = "ALL TILES CLEAN!   Seed: %d v%d   |   Enter / A: retry\nR / X: new seed    Backspace / B: menu" % [seed, Generator.VERSION]
+				hud.text = "ALL TILES RESTORED\nGenerated preview\nLives remaining: %d\nSeed: %d\n\n%s Retry preview\n%s Return to Main Menu\n\nR/X: new seed    Enter/A: select" % [lives, seed, ">" if result_choice == 0 else " ", ">" if result_choice == 1 else " "]
 		Phase.LOST:
 			hud.text = "TIME UP!   Lives left: %d   |   Enter / A: retry level\nBackspace / B: menu" % lives
 		Phase.HIT:
 			hud.text = "CAUGHT!   Lives left: %d   |   Enter / A: retry level\nBackspace / B: menu" % lives
 		Phase.GAME_OVER:
-			hud.text = "GAME OVER\nEnter / A or Backspace / B: menu"
+			hud.text = "GAME OVER\n%s\n\n%s Start New Game\n%s Main Menu\n\nW/S or D-pad: choose    Enter/A: select" % ["Level %02d | %s\nLevel code: %s" % [campaign_level + 1, WORLD_NAME, LEVEL_CODES[campaign_level]] if preset < 0 else "Generated preview | Seed %d" % seed, ">" if result_choice == 0 else " ", ">" if result_choice == 1 else " "]
 
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, CANVAS_SIZE), Color("#101c26"))
+	if _result_visible():
+		# Full-screen result presentation, independent of the draft mascot.
+		JungleV4.draw_backdrop(self, Rect2(Vector2.ZERO, CANVAS_SIZE), Rect2(VIEW_ORIGIN, Vector2.ONE * VIEW_CELLS * CELL), 1.0 if phase == Phase.WON and not warped else 0.0, true)
+		JungleV4.panel(self, Rect2(188, 232, 648, 432))
+		return
 	if phase == Phase.TITLE or phase == Phase.SEED_ENTRY or phase == Phase.CODE_ENTRY:
 		return
 	var viewport := Rect2(VIEW_ORIGIN, Vector2.ONE * VIEW_CELLS * CELL)
@@ -1430,7 +1524,7 @@ func _draw_split_hud() -> void:
 	var accent := Color("#a4d66b")
 	var time_color := ink
 	if remaining <= 10.0:
-		time_color = Color("#f17c72")
+		time_color = JungleV4.clock_color(remaining, ink)
 	elif remaining <= 15.0:
 		time_color = Color("#efa45c")
 	elif remaining <= 30.0:

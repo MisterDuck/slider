@@ -182,11 +182,6 @@ func _run() -> void:
 		_fail("Third hit must end the run.")
 		return
 	game._unhandled_input(_key(KEY_ENTER))
-	if game.phase != 0:
-		_fail("Game over must return to the title, not silently retry.")
-		return
-	game.menu_index = 0
-	game._unhandled_input(_key(KEY_ENTER))
 	if game.phase != 1 or game.lives != game.RUN_LIVES or game.campaign_level != 0:
 		_fail("Starting a new run must restore all three lives at level one.")
 		return

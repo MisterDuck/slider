@@ -13,7 +13,7 @@ func _run() -> void:
 		return
 	root.add_child(game)
 	var seen: Dictionary = {}
-	for index in range(1, game.LEVELS.size()):
+	for index in range(game.LEVELS.size()):
 		var code: String = game.LEVEL_CODES[index]
 		if code.length() != 4 or seen.has(code):
 			_fail("Every accessible level needs a unique four-character code.")
@@ -32,7 +32,7 @@ func _run() -> void:
 	game._load_campaign(game.LEVELS.size() - 1)
 	game.phase = 3
 	game._update_hud()
-	if not game.hud.text.contains("Campaign complete") or game.hud.text.contains("Next level code"):
+	if not game.hud.text.contains("campaign complete") or game.hud.text.contains("Next level code"):
 		_fail("The final level must not display a nonexistent next-level code.")
 		return
 	game.phase = 0 # TITLE
@@ -72,6 +72,12 @@ func _run() -> void:
 	game._unhandled_input(_pad(JOY_BUTTON_A))
 	if game.phase != 1 or game.campaign_level != 2 or game.lives != game.RUN_LIVES:
 		_fail("The controller keypad must launch a fresh run at the entered level.")
+		return
+	game.code_text = game.LEVEL_CODES[0]
+	game.lives = 1
+	game._start_code()
+	if game.phase != 1 or game.campaign_level != 0 or game.lives != 3:
+		_fail("Level one code must also start a fresh run.")
 		return
 	print("PASS: unique level codes, win display, invalid input, keyboard/controller fresh starts")
 	quit(0)

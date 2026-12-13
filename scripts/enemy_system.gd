@@ -121,6 +121,20 @@ func spawn_enemy(rows: Array[String], definition: Dictionary) -> bool:
 		"stalker":
 			enemy.waypoint = pos
 		"crawler":
+			if definition.get("mode", "") == "wall_follow":
+				# Wall-follow turns at tile centers using a right-hand rule
+				# (left-hand configurable). Start must be a cell center.
+				if not pos.is_equal_approx(Vector2(_cell(pos)) + Vector2(0.5, 0.5)):
+					return false
+				var heading: Vector2 = definition.get("direction", Vector2.RIGHT)
+				if heading not in [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]:
+					return false
+				enemy.mode = "wall_follow"
+				enemy.dir = heading
+				enemy.waypoint = pos
+				enemy.hand = -1.0 if definition.get("hand", "right") == "left" else 1.0
+				enemies.append(enemy)
+				return true
 			var route: Array[Vector2] = [pos]
 			for raw in definition.get("waypoints", []):
 				var point: Vector2 = raw
@@ -230,6 +244,9 @@ func _tick_stalker(rows: Array[String], enemy: Dictionary, delta: float, player_
 
 
 func _tick_crawler(rows: Array[String], enemy: Dictionary, delta: float) -> void:
+	if enemy.get("mode", "") == "wall_follow":
+		_tick_wall_crawler(rows, enemy, delta)
+		return
 	var route: Array = enemy.route
 	if route.size() < 2:
 		return
@@ -251,6 +268,37 @@ func _tick_crawler(rows: Array[String], enemy: Dictionary, delta: float) -> void
 		if not Rules.can_occupy(rows, candidate):
 			break
 		enemy.dir = (candidate - pos).normalized()
+		enemy.pos = candidate
+		left -= distance
+
+
+func _tick_wall_crawler(rows: Array[String], enemy: Dictionary, delta: float) -> void:
+	var left := CRAWLER_SPEED * maxf(0.0, delta)
+	while left > 0.000001:
+		var pos: Vector2 = enemy.pos
+		var target: Vector2 = enemy.waypoint
+		if pos.distance_to(target) <= 0.00001:
+			var forward: Vector2 = enemy.dir
+			var side := forward.orthogonal() * float(enemy.hand)
+			var chosen := false
+			for raw in [side, forward, -side, -forward]:
+				var heading: Vector2 = raw
+				if _cardinal_segment_clear(rows, pos, pos + heading):
+					enemy.dir = heading
+					target = pos + heading
+					enemy.waypoint = target
+					chosen = true
+					break
+			if not chosen:
+				break
+		var distance := minf(left, minf(Rules.MAX_SWEEP, pos.distance_to(target)))
+		if distance <= 0.000001:
+			break
+		var candidate := pos.move_toward(target, distance)
+		if not Rules.can_occupy(rows, candidate):
+			# A newly destroyed floor can obstruct a previously chosen leg.
+			enemy.waypoint = pos
+			break
 		enemy.pos = candidate
 		left -= distance
 

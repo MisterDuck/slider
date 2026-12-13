@@ -119,17 +119,23 @@ static func draw_heart(canvas: CanvasItem, origin: Vector2) -> void:
 				canvas.draw_rect(Rect2(origin + Vector2(x * 3, y * 3), Vector2(3, 3)), Color("#eb7978"))
 
 
+static func clock_color(remaining: float, normal: Color) -> Color:
+	if remaining <= 5.0:
+		return Color("#f17c72").lerp(Color("#fff0d1"), 0.5 + 0.5 * sin(remaining * TAU * 2.0))
+	if remaining <= 10.0:
+		return Color("#f17c72")
+	if remaining <= 15.0:
+		return Color("#efa45c")
+	if remaining <= 30.0:
+		return Color("#efd06c")
+	return normal
+
+
 static func draw_hud(canvas: CanvasItem, preset: int, level: int, level_count: int, seed: int, remaining: float, lives: int, tiles_left: int, weapon: String = "basic", weapon_left: float = 0.0) -> void:
 	var ink := Color("#f2efd7")
 	var muted := Color("#a9bd92")
 	var accent := Color("#b8dd70")
-	var time_color := ink
-	if remaining <= 10.0:
-		time_color = Color("#f17c72")
-	elif remaining <= 15.0:
-		time_color = Color("#efa45c")
-	elif remaining <= 30.0:
-		time_color = Color("#efd06c")
+	var time_color := clock_color(remaining, ink)
 	panel(canvas, Rect2(128, 12, 768, 68))
 	pixel_text(canvas, "LEVEL" if preset < 0 else "GENERATED", Vector2(148, 22), 2, muted)
 	pixel_text(canvas, "%02d / %02d" % [level, level_count] if preset < 0 else "SEED %d" % seed, Vector2(148, 43), 3 if preset < 0 else 2, accent)
