@@ -26,7 +26,7 @@ const LayeredMaterials: Texture2D = preload("res://art/jungle/layered_v1/materia
 const LayeredFoliage: Texture2D = preload("res://art/jungle/layered_v1/foliage.png")
 const LayeredBackdrop: Texture2D = preload("res://art/jungle/layered_v1/backdrop.png")
 enum JungleTheme { CLASSIC, SNES, LAYERED }
-const DEFAULT_JUNGLE_THEME: JungleTheme = JungleTheme.SNES
+const DEFAULT_JUNGLE_THEME: JungleTheme = JungleTheme.LAYERED
 const USE_INTEGRATED_SCENERY := true # organic wall substrate and unframed perimeter
 const USE_ORGANIC_FLOOR := true # blended materials and neighbor-aware restoration
 const USE_CONNECTED_JUNGLE := true # floor, connected blockers and cross-edge scenery

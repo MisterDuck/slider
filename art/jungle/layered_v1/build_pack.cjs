@@ -96,8 +96,8 @@ for(let c=0;c<5;c++)for(let phase=0;phase<2;phase++){
  }
  copy(gray,materials,c*96,phase*96);copy(tile,materials,c*96,phase*96+192);
 }
-const decor=raster(256,64);
-for(let i=0;i<8;i++){
+const decor=raster(448,64);
+for(let i=0;i<14;i++){
  let a=raster(32,32);
  if(i<3){ // Flat bloom motifs only: no shadows, raised silhouettes or large leaves.
    let cs=i===0?[29,30,31,36]:i===1?[34,35,36,37]:[38,39,40,36];
@@ -106,8 +106,53 @@ for(let i=0;i<8;i++){
  else if(i===4){rock(a,16,17,29,24);}
  else if(i===5){rock(a,11,19,19,18);rock(a,22,12,16,20);}
  else if(i===6){vine(a,[[4,2],[11,8],[7,16],[18,21],[16,30]]);leaf(a,8,13,-.7,12,8,1,0);leaf(a,18,21,-2.8,10,6,0,1);}
- else{vine(a,[[1,24],[10,16],[19,19],[29,8]]);leaf(a,10,16,-2.0,12,8,0,0);leaf(a,20,18,-.7,10,7,1,1);}
+ else if(i===7){vine(a,[[1,24],[10,16],[19,19],[29,8]]);leaf(a,10,16,-2.0,12,8,0,0);leaf(a,20,18,-.7,10,7,1,1);}
+ else if(i<=10){
+   // Flush rounded gravel: small, low contrast, no black rim, cast shadow,
+   // bevel, highlight or perspective. Remain clearly part of the floor.
+   const patterns=[[[12,12,1.7],[18,18,2.0],[12,20,1.4]],[[13,16,2.5],[19,13,1.4],[19,21,1.5]],[[11,17,1.5],[15,12,1.6],[20,18,2.1]]];
+   for(const [x,y,r] of patterns[i-8])ellipse(a,x,y,r,r*.88,i===9?63:62);
+ }else if(i===11||i===12){
+   // Small flat white and pink flowers, contrasting but no tall stems.
+   for(const [x,y] of [[12,13],[19,18],[13,21]]){
+     const petal=i===11?32:31;
+     for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]])put(a,x+dx,y+dy,petal);
+     put(a,x,y,35);
+   }
+ }else{
+   // Flush clover/leaf carpet detail, distinct from tall wall foliage.
+   for(const [x,y] of [[12,14],[19,19],[14,21]]){
+     ellipse(a,x-1,y,1.4,1.1,60);ellipse(a,x+1,y-1,1.4,1.2,61);put(a,x,y+1,58);
+   }
+ }
  copy(a,decor,i*32,0,true);copy(a,decor,i*32,32);
+}
+// Each length/variant is drawn as ONE continuous native panel, then sliced
+// at runtime; no tile-local restart. Rows store muted/full paired artwork.
+// Horizontal panels are rotated clockwise by the renderer for vertical runs.
+const vineRuns=raster(128,384);
+for(let len=2;len<=4;len++)for(let variant=0;variant<2;variant++){
+ const a=raster(len*32,32),w=a.w;
+ const pts=[];
+ for(let x=3;x<w-3;x+=4){
+   const y=16+5*Math.sin(x*.095+variant*1.8)+3*Math.sin(x*.21+variant);
+   pts.push([x,y]);
+ }
+ pts.push([w-4,16+5*Math.sin((w-4)*.095+variant*1.8)+3*Math.sin((w-4)*.21+variant)]);
+ // Continuous green vine, two-tone stem, sparse varied leaves. Avoid
+ // tree-trunk-sized brown bands, and keep all art within blocked cells.
+ for(let k=1;k<pts.length;k++){
+   line(a,...pts[k-1],...pts[k],2,2);
+   line(a,pts[k-1][0],pts[k-1][1]-1,pts[k][0],pts[k][1]-1,5,1);
+   line(a,pts[k-1][0],pts[k-1][1]-2,pts[k][0],pts[k][1]-2,7,0);
+ }
+ for(let x=10;x<w-8;x+=13){
+   const y=16+5*Math.sin(x*.095+variant*1.8)+3*Math.sin(x*.21+variant);
+   leaf(a,x,y,(Math.floor(x/13)+variant)%2?-1.05:1.1,10+(x%3),7,1,0);
+   if((x+variant)%3===0)leaf(a,x,y,-2.4,8,5,0,1);
+ }
+ const row=((len-2)*2+variant)*64;
+ copy(a,vineRuns,0,row,true);copy(a,vineRuns,0,row+32);
 }
 const backdrop=raster(256,128);for(let i=0;i<4;i++){let a=panel(64,64,900+i*47,true);copy(a,backdrop,i*64,0,true);copy(a,backdrop,i*64,64)}
 function png(a){
@@ -127,8 +172,11 @@ for(let y=0;y<8;y++)for(let x=0;x<12;x++){
  let wall=x===0||x===11||y===0||y===7||(x===4&&y===2)||(x===7&&y===5);
  let live=x<6;let col=(x%2===0?0:1);let mat=sub(materials,col*96+(x%3)*32,(live?192:0)+(y%3)*32,32,32);copy(mat,preview,x*32,y*32);
  if(wall){rect(preview,x*32,y*32,32,32,2);let z=sub(foliage,((x+y*3)%8)*32,0,32,32);copy(z,preview,x*32,y*32,false,true);if((x+y*7)%5===0)copy(sub(decor,((x+y)%2+6)*32,0,32,32),preview,x*32,y*32,false,true);if(x===4&&y===2||x===7&&y===5)copy(sub(decor,4*32,0,32,32),preview,x*32,y*32,false,true);}
- else if(live&&(x*7+y*13)%5===0)copy(sub(decor,((x+y)%4)*32,32,32,32),preview,x*32,y*32,false,true);
+ else if(live&&(x*7+y*13)%3===0)copy(sub(decor,[0,1,2,3,8,9,10,11,12,13][(x+y*3)%10]*32,32,32,32),preview,x*32,y*32,false,true);
 }
-return {"materials.png":png(materials),"foliage.png":png(foliage),"backdrop.png":png(backdrop),"decorations.png":png(decor),"preview.png":png(preview)};
+copy(sub(vineRuns,0,0,64,32),preview,32,0,false,true);
+copy(sub(vineRuns,0,128,96,32),preview,160,0,false,true);
+copy(sub(vineRuns,0,256,128,32),preview,96,224,false,true);
+return {"materials.png":png(materials),"foliage.png":png(foliage),"backdrop.png":png(backdrop),"decorations.png":png(decor),"vine_runs.png":png(vineRuns),"preview.png":png(preview)};
 }
 for (const [name, bytes] of Object.entries(buildPack())) fs.writeFileSync(path.join(__dirname,name),bytes);

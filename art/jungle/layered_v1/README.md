@@ -12,3 +12,7 @@ This is a separate runtime experiment, not the rejected V3 composition or a fina
 - build_pack.cjs: deterministic generator; run `node build_pack.cjs` in this folder. Preview uses atlas pieces; not a Godot screenshot.
 
 From default SNES V2, T/controller Y selects Layered, then Classic, then V2. U disables/enables decorations; I reshuffles decorative placements only. Both preserve underlay, camera, timer, objectives, lives and RNG. Config survives retries in the session; no persistence. Existing restoration masks/fades still apply. Godot runtime not verified; review the bare material first with U, then decoration density before committing to final art.
+
+
+## Expanded decorations
+Layered is the provisional default. T/Y cycles Layered → Classic → SNES V2 → Layered. Decorations atlas now 448×64, adding three small flush circular pebble patterns (8–10), two flower variants (11–12), clover (13). Existing 0–7 remain. `vine_runs.png` is 128×384 with two variants for each 2–4 cell length, muted/live pairs; runtime slices continuous panels and rotates vertical slices. Deterministic 65% chance per eligible contiguous wall group; horizontal groups own junctions. Floor densities: flowers 20%, litter 8%, pebbles 18%, clover 6%. Base assets unchanged. Engine review pending.

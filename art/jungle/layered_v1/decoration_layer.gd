@@ -1,12 +1,20 @@
 extends RefCounted
 ## Purely visual deterministic placement. Never reads or consumes gameplay RNG.
 const ATLAS: Texture2D = preload("res://art/jungle/layered_v1/decorations.png")
+const VINE_ATLAS: Texture2D = preload("res://art/jungle/layered_v1/vine_runs.png")
+const FLOWER_KINDS: Array[int] = [0, 1, 2, 11, 12]
+const FLOOR_KINDS: Array[int] = [0, 1, 2, 3, 8, 9, 10, 11, 12, 13]
 const FLOWER_PERCENT := 20
 const LITTER_PERCENT := 8
+const PEBBLE_PERCENT := 18
+const CLOVER_PERCENT := 6
+const LONG_VINE_PERCENT := 65
 const ROCK_PERCENT := 24
 const VINE_PERCENT := 30
 var atlas_image: Image
 var sprites: Dictionary = {}
+var vine_image: Image
+var vine_sprites: Dictionary = {}
 
 
 static func roll(cell: Vector2i, art_seed: int, salt: int, limit: int) -> int:
@@ -22,9 +30,16 @@ static func roll(cell: Vector2i, art_seed: int, salt: int, limit: int) -> int:
 static func floor_kind(cell: Vector2i, art_seed: int) -> int:
 	var chance: int = roll(cell, art_seed, 11, 100)
 	if chance < FLOWER_PERCENT:
-		return roll(cell, art_seed, 12, 3)
-	if chance < FLOWER_PERCENT + LITTER_PERCENT:
+		return FLOWER_KINDS[roll(cell, art_seed, 12, FLOWER_KINDS.size())]
+	chance -= FLOWER_PERCENT
+	if chance < LITTER_PERCENT:
 		return 3
+	chance -= LITTER_PERCENT
+	if chance < PEBBLE_PERCENT:
+		return 8 + roll(cell, art_seed, 13, 3)
+	chance -= PEBBLE_PERCENT
+	if chance < CLOVER_PERCENT:
+		return 13
 	return -1
 
 
@@ -39,6 +54,76 @@ static func wall_kind(rows: Array[String], cell: Vector2i, art_seed: int) -> int
 	if roll(cell, art_seed, 23, 100) < VINE_PERCENT:
 		return 6 + roll(cell, art_seed, 24, 2)
 	return -1
+
+
+static func _is_wall(rows: Array[String], cell: Vector2i) -> bool:
+	return cell.y >= 0 and cell.y < rows.size() and cell.x >= 0 and cell.x < rows[cell.y].length() and rows[cell.y][cell.x] == "#"
+
+
+static func _horizontal(rows: Array[String], cell: Vector2i) -> bool:
+	return _is_wall(rows, cell + Vector2i.LEFT) or _is_wall(rows, cell + Vector2i.RIGHT)
+
+
+static func _run_eligible(rows: Array[String], cell: Vector2i, vertical: bool) -> bool:
+	if not _is_wall(rows, cell):
+		return false
+	# Horizontal runs own junctions. Vertical runs never compete with them.
+	return not _horizontal(rows, cell) if vertical else true
+
+
+static func vine_segment(rows: Array[String], cell: Vector2i, art_seed: int) -> Vector4i:
+	# (length, segment index, variant, vertical flag). Zero means no run.
+	# Partition maximal wall runs from their world-space start, not the
+	# visible viewport. Every segment of a vine therefore shares one seed,
+	# panel and orientation, regardless of traversal/cache order.
+	if not _is_wall(rows, cell):
+		return Vector4i.ZERO
+	var vertical: bool = not _horizontal(rows, cell)
+	var axis: Vector2i = Vector2i.DOWN if vertical else Vector2i.RIGHT
+	var start: Vector2i = cell
+	while _run_eligible(rows, start - axis, vertical):
+		start -= axis
+	var total: int = 1
+	while _run_eligible(rows, start + axis * total, vertical):
+		total += 1
+	if total < 2:
+		return Vector4i.ZERO
+	var index: int = cell.y - start.y if vertical else cell.x - start.x
+	var offset: int = 0
+	while total - offset >= 2:
+		var remaining: int = total - offset
+		var anchor: Vector2i = start + axis * offset
+		var length: int = mini(remaining, 2 + roll(anchor, art_seed, 41 + int(vertical), 3))
+		# Never strand a singleton at the end of a long eligible run.
+		if remaining - length == 1:
+			length += 1 if length < 4 else -1
+		if index < offset + length:
+			if roll(anchor, art_seed, 43 + int(vertical), 100) >= LONG_VINE_PERCENT:
+				return Vector4i.ZERO
+			return Vector4i(length, index - offset, roll(anchor, art_seed, 45, 2), int(vertical))
+		offset += length
+	return Vector4i.ZERO
+
+
+func vine_sprite(segment: Vector4i, live: bool) -> Image:
+	# Slice the same continuous panel for each cell, rotating each slice
+	# clockwise for vertical chains. Adjacent edges share exact artwork.
+	var key := Vector4i(segment.x, segment.y, segment.z * 2 + int(live), segment.w)
+	if vine_sprites.has(key):
+		return vine_sprites[key]
+	if vine_image == null:
+		vine_image = VINE_ATLAS.get_image()
+		vine_image.convert(Image.FORMAT_RGBA8)
+	var row: int = ((segment.x - 2) * 2 + segment.z) * 64 + (32 if live else 0)
+	var img: Image = vine_image.get_region(Rect2i(segment.y * 32, row, 32, 32))
+	if segment.w == 1:
+		var rotated := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+		for y in range(32):
+			for x in range(32):
+				rotated.set_pixel(31 - y, x, img.get_pixel(x, y))
+		img = rotated
+	vine_sprites[key] = img
+	return img
 
 
 func sprite(kind: int, live: bool) -> Image:
@@ -57,7 +142,7 @@ func stamp_floor(target: Image, cell: Vector2i, art_seed: int, kind: int) -> voi
 	# Floor motifs occupy only the middle 12×12 of the sprite. Shifting
 	# by up to four pixels stays inside the cell, and avoids all corner
 	# bleed patches. No raised rock/vine art can enter this method.
-	if kind < 0 or kind > 3:
+	if kind not in FLOOR_KINDS:
 		return
 	var img: Image = sprite(kind, true)
 	var offset := Vector2i(roll(cell, art_seed, 31, 9) - 4, roll(cell, art_seed, 32, 9) - 4)

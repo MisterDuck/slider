@@ -8,20 +8,22 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var rows: Array[String] = ["######", "#....#", "#.##.#", "#....#", "######"]
-	var counts: Array[int] = [0, 0, 0, 0]
+	var counts: Dictionary = {}
+	for kind in Decor.FLOOR_KINDS:
+		counts[kind] = 0
 	var varied := false
 	for y in range(100):
 		for x in range(100):
 			var cell := Vector2i(x, y)
 			var kind: int = Decor.floor_kind(cell, 43)
-			if kind < -1 or kind > 3 or kind != Decor.floor_kind(cell, 43):
+			if (kind != -1 and kind not in Decor.FLOOR_KINDS) or kind != Decor.floor_kind(cell, 43):
 				_fail("Floor decoration must be stable and flat only.")
 				return
 			if kind >= 0:
-				counts[kind] += 1
+				counts[kind] = int(counts[kind]) + 1
 			if kind != Decor.floor_kind(cell, 44):
 				varied = true
-	if not varied or counts.min() <= 0:
+	if not varied or counts.values().min() <= 0:
 		_fail("Different visual seeds must provide variation.")
 		return
 	for y in range(rows.size()):
@@ -35,6 +37,33 @@ func _run() -> void:
 				if kind >= 0 and (kind < 4 or kind > 7):
 					_fail("Wall decoration must be a rock or vine.")
 					return
+	# Check actual contiguous runs in both orientations, including a
+	# junction and a floor break. Every claimed segment must refer to
+	# exactly the same panel and never extend onto playable terrain.
+	var vine_rows: Array[String] = ["###########", "#.........#", "#..#......#", "#..#......#", "#..#......#", "#..####...#", "#.........#", "###########"]
+	var lengths: Dictionary = {}
+	var orientations: Dictionary = {}
+	for art_seed in range(43, 93):
+		for y in range(vine_rows.size()):
+			for x in range(vine_rows[y].length()):
+				var cell := Vector2i(x, y)
+				var seg: Vector4i = Decor.vine_segment(vine_rows, cell, art_seed)
+				if seg.x == 0:
+					continue
+				if vine_rows[y][x] != "#" or seg.x < 2 or seg.x > 4 or seg.y < 0 or seg.y >= seg.x:
+					_fail("Invalid connected vine segment.")
+					return
+				lengths[seg.x] = true
+				orientations[seg.w] = true
+				var axis: Vector2i = Vector2i.DOWN if seg.w == 1 else Vector2i.RIGHT
+				for i in range(seg.x):
+					var neighbor: Vector2i = cell + axis * (i - seg.y)
+					if Decor.vine_segment(vine_rows, neighbor, art_seed) != Vector4i(seg.x, i, seg.z, seg.w):
+						_fail("Adjacent vine slices must belong to the same continuous panel.")
+						return
+	if lengths.size() != 3 or orientations.size() != 2:
+		_fail("Must generate both orientations and every length.")
+		return
 	var game: Variant = load("res://scenes/graybox.tscn").instantiate()
 	root.add_child(game)
 	game._load_campaign(0)
@@ -85,7 +114,7 @@ func _run() -> void:
 	if game.clean_cells != clean or game.player_pos != pos or game.remaining != time or game.lives != lives or game.dirty_count != dirty:
 		_fail("Art changes must leave attempt untouched.")
 		return
-	print("PASS: independent underlay, deterministic decoration seeds, floor/wall eligibility and no gameplay changes")
+	print("PASS: independent underlay, deterministic decoration seeds, flat pebbles, connected vines and no gameplay changes")
 	quit(0)
 
 

@@ -174,6 +174,13 @@ func texture_for(organic: Organic, rows: Array[String], fades: Dictionary, cell:
 		img = Image.create(32, 32, false, Image.FORMAT_RGBA8)
 	var scenery := float(scenery_step) / 8.0
 	var decoration_kind: int = Decor.wall_kind(rows, cell, decoration_seed) if layered_materials and decorations_enabled else -1
+	var vine_segment: Vector4i = Decor.vine_segment(rows, cell, decoration_seed) if layered_materials and decorations_enabled else Vector4i.ZERO
+	# A continuous vine replaces single-cell vine art, but may wind
+	# across a rock on an existing blocked tile.
+	if vine_segment.x > 0 and decoration_kind >= 6:
+		decoration_kind = -1
+	var vine_gray: Image = decoration_layer.vine_sprite(vine_segment, false) if vine_segment.x > 0 else null
+	var vine_live: Image = decoration_layer.vine_sprite(vine_segment, true) if vine_segment.x > 0 else null
 	var deco_gray: Image = decoration_layer.sprite(decoration_kind, false) if decoration_kind >= 0 else null
 	var deco_live: Image = decoration_layer.sprite(decoration_kind, true) if decoration_kind >= 0 else null
 	var shadow := PackedFloat32Array()
@@ -200,6 +207,8 @@ func texture_for(organic: Organic, rows: Array[String], fades: Dictionary, cell:
 					plant = ornament
 				else:
 					plant = plant.blend(ornament)
+			if vine_segment.x > 0:
+				plant = plant.blend(vine_gray.get_pixel(x, y).lerp(vine_live.get_pixel(x, y), scenery))
 			if not shadow.is_empty() and decoration_kind != 4 and decoration_kind != 5:
 				var light := 1.0 - shadow[y * 32 + x]
 				color.r *= light

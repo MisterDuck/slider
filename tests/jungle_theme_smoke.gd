@@ -38,22 +38,18 @@ func _run() -> void:
 	var rows: Array[String] = game.rows.duplicate()
 	var enemies: Array[Dictionary] = game.enemy_system.enemies.duplicate(true)
 	var cell := Vector2i(2, 1)
-	var snes: Dictionary = game.organic_floor._base_for(cell)
-	var snes_pixels: PackedByteArray = snes.image.get_data()
-	if game.jungle_theme != game.JungleTheme.SNES or not game.organic_floor.clustered_materials or game.organic_floor.source_atlas != Materials or game.integrated_scenery.source_atlas != Foliage or game._jungle_backdrop() != Backdrop:
-		_fail("Fresh game must default to SNES sources.")
+	var layered: Dictionary = game.organic_floor._base_for(cell)
+	var layered_pixels: PackedByteArray = layered.image.get_data()
+	if game.jungle_theme != game.JungleTheme.LAYERED or not game.organic_floor.layered_materials:
+		_fail("Fresh game must default to Layered.")
 		return
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_T
 	key.pressed = true
 	game._unhandled_input(key)
-	if game.jungle_theme != game.JungleTheme.LAYERED or not game.organic_floor.layered_materials:
-		_fail("T must first select the new layered candidate.")
-		return
-	game._unhandled_input(key)
 	var classic: Dictionary = game.organic_floor._base_for(cell)
 	var classic_pixels: PackedByteArray = classic.image.get_data()
-	if game.jungle_theme != game.JungleTheme.CLASSIC or game.organic_floor.clustered_materials or game.organic_floor.source_atlas != Organic.ATLAS or game.integrated_scenery.source_atlas != Integrated.ATLAS or game._jungle_backdrop() != ClassicHUD.BACKDROP or classic_pixels == snes_pixels:
+	if game.jungle_theme != game.JungleTheme.CLASSIC or game.organic_floor.clustered_materials or game.organic_floor.source_atlas != Organic.ATLAS or game.integrated_scenery.source_atlas != Integrated.ATLAS or game._jungle_backdrop() != ClassicHUD.BACKDROP or classic_pixels == layered_pixels:
 		_fail("T must switch all sources and rebuild cached floor.")
 		return
 	if game.rows != rows or game.player_pos != pos or game.remaining != remaining or game.lives != lives or game.dirty_count != dirty or game.clean_cells != clean or game.visual_fades != fades or game.enemy_system.enemies != enemies or game.phase != game.Phase.PLAYING:
@@ -63,10 +59,14 @@ func _run() -> void:
 	pad.button_index = JOY_BUTTON_Y
 	pad.pressed = true
 	game._unhandled_input(pad)
+	if game.jungle_theme != game.JungleTheme.SNES or game.organic_floor.source_atlas != Materials or game.integrated_scenery.source_atlas != Foliage or game._jungle_backdrop() != Backdrop:
+		_fail("Y must select the preserved SNES V2 sources.")
+		return
+	game._unhandled_input(pad)
 	var restored: Dictionary = game.organic_floor._base_for(cell)
 	var restored_pixels: PackedByteArray = restored.image.get_data()
-	if game.jungle_theme != game.JungleTheme.SNES or restored_pixels != snes_pixels:
-		_fail("Y must switch back with deterministic SNES pixels.")
+	if game.jungle_theme != game.JungleTheme.LAYERED or restored_pixels != layered_pixels:
+		_fail("Y must switch back with deterministic Layered pixels.")
 		return
 	game.set_jungle_theme(game.JungleTheme.CLASSIC)
 	game._reset_board()

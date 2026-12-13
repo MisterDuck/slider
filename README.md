@@ -69,3 +69,7 @@ SNES is now the default presentation. Press **T** on keyboard or **Y** on contro
 
 ### Layered Jungle experiment
 Press T/Y from SNES V2 to **Layered**, then T/Y again to Classic, then back to V2 (default unchanged). Layered separates clean grass/stone/foliage from independently placed flowers/litter, wall rocks and vines. U toggles decorations and I reshuffles their deterministic visual seed without altering the underlay or gameplay. These keys only act in Layered. Retry/scroll preserve placements; different levels derive different seeds. See [art guide](art/jungle/layered_v1/README.md). Visual candidate, not yet approved; Godot checks pending.
+
+
+### Layered default and expanded decoration set
+Layered is now the provisional default on launch. T/Y cycles Layered → Classic → SNES V2 → Layered. New flat circular pebble markings, clover, pink/white flowers, and continuous 2–4 tile vines on existing walls. U hides decorations and I reshuffles them. No new collision or gameplay rules. Runtime review pending.
