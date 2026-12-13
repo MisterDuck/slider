@@ -715,7 +715,8 @@ func _draw() -> void:
 				if USE_JUNGLE_V2:
 					if USE_JUNGLE_V3 and is_wall:
 						if USE_JUNGLE_V4 and JungleV3.is_boundary(rows, cell):
-							JungleV4.draw_boundary(self, rows, cell, tile_rect, viewport, tile_fade)
+							if not USE_CONNECTED_JUNGLE or not JungleFloor.draw_corner(self, rows, cell, tile_rect, viewport, tile_fade):
+								JungleV4.draw_boundary(self, rows, cell, tile_rect, viewport, tile_fade)
 						elif USE_CONNECTED_JUNGLE and not JungleV3.is_boundary(rows, cell):
 							JungleFloor.draw_blocker(self, rows, cell, tile_rect, viewport, tile_fade)
 						else:

@@ -58,7 +58,11 @@ godot --headless --path . --script res://tests/generator_smoke.gd
 
 The old tests explicitly check score, fixed clocks, old spawner cadence, fixed map height and timeout Phase.LOST; baseline tests are not assertions of final design. Replace obsolete expectations in the phase that changes them, without deleting valid regression coverage. Existing test coverage includes overlap/fades/collision, normalized diagonals, pause, completion, camera bounds, campaign retry/game over, code validation, projectile speed/cooldown/viewport, 96 deterministic generated maps and seed entry. These are test scripts observed in the repo; not tests run by this audit.
 
-## Artwork progress — connected jungle floor v5
+## Artwork progress — palette and corner polish v6
+
+User requested closer palette harmony while retaining distinct walkable floor and border. New [v6 palette and corners](../art/jungle/palette_v6/README.md) preserves v5 grayscale artwork, shifts the restored floor and roots toward cooler leaf-green, and uses four dedicated corner joins at the actual map ends. Current scenery, camera and gameplay are unchanged. Static floor luminance comparison passed; engine tests and in-game review pending.
+
+## Artwork progress — connected jungle floor v5 (historical)
 
 User retained grayscale-to-green restoration but requested improved floor detail and art that crosses square edges on floor, borders and interior blockers. New [connected art pack](../art/jungle/floor_v5/README.md) uses sixteen matching floor variants, optional 2×2 floor compositions, paired horizontal/vertical blockers, and transparent wall-to-floor roots/leaf details. Individual cells restore independently; decorative extensions reach at most six native pixels into floor. Existing grid, maps, simulation, v4 backdrop/HUD and mascot unchanged. All 131,072 new atlas pixels verified against source; local Godot import and smoke tests pending. Visual review pending.
 

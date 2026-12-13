@@ -1,10 +1,15 @@
 extends RefCounted
 ## Native art crossing cell boundaries, without altering tile identity or collision.
 const V3 = preload("res://art/jungle/v3/jungle_renderer.gd")
-const FLOOR: Texture2D = preload("res://art/jungle/floor_v5/floor.png")
-const PANELS: Texture2D = preload("res://art/jungle/floor_v5/floor_panels.png")
+const USE_MATCHED_PALETTE := true # false compares original v5 floor and corner joins
+const FLOOR_V5: Texture2D = preload("res://art/jungle/floor_v5/floor.png")
+const FLOOR: Texture2D = preload("res://art/jungle/palette_v6/floor.png")
+const PANELS_V5: Texture2D = preload("res://art/jungle/floor_v5/floor_panels.png")
+const PANELS: Texture2D = preload("res://art/jungle/palette_v6/floor_panels.png")
 const BLOCKERS: Texture2D = preload("res://art/jungle/floor_v5/blocker_pairs.png")
-const EDGES: Texture2D = preload("res://art/jungle/floor_v5/edge_overlays.png")
+const EDGES_V5: Texture2D = preload("res://art/jungle/floor_v5/edge_overlays.png")
+const EDGES: Texture2D = preload("res://art/jungle/palette_v6/edge_overlays.png")
+const CORNERS: Texture2D = preload("res://art/jungle/palette_v6/corners.png")
 const DIRS: Array[Vector2i] = [Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP, Vector2i.RIGHT]
 
 
@@ -64,10 +69,10 @@ static func draw_floor(canvas: CanvasItem, rows: Array[String], cell: Vector2i, 
 		var local := cell - anchor
 		var origin := Vector2(V3.variant(anchor, 4) * 64 + local.x * 32, local.y * 32)
 		# Every cell samples only its own 32px part of a shared 64px image.
-		draw_state_pair(canvas, PANELS, dest, viewport, origin, Vector2(0, 64), fade)
+		draw_state_pair(canvas, PANELS if USE_MATCHED_PALETTE else PANELS_V5, dest, viewport, origin, Vector2(0, 64), fade)
 	else:
 		var origin := Vector2(V3.variant(cell, 16) * 32, 0)
-		draw_state_pair(canvas, FLOOR, dest, viewport, origin, Vector2(0, 32), fade)
+		draw_state_pair(canvas, FLOOR if USE_MATCHED_PALETTE else FLOOR_V5, dest, viewport, origin, Vector2(0, 32), fade)
 
 
 static func draw_blocker(canvas: CanvasItem, rows: Array[String], cell: Vector2i, dest: Rect2, viewport: Rect2, fade: float) -> void:
@@ -105,4 +110,27 @@ static func draw_edges(canvas: CanvasItem, rows: Array[String], cell: Vector2i, 
 		var origin := Vector2((d * 2 + variant) * 32, 0 if is_wall else 64)
 		# Transparent wall/floor continuation. Floor portion follows only that
 		# cell's own gray-to-green fade; wall portion follows scenery fade.
-		draw_state_pair(canvas, EDGES, dest, viewport, origin, Vector2(0, 32), fade)
+		draw_state_pair(canvas, EDGES if USE_MATCHED_PALETTE else EDGES_V5, dest, viewport, origin, Vector2(0, 32), fade)
+
+
+static func corner_index(rows: Array[String], cell: Vector2i) -> int:
+	# Actual world corners only. A viewport edge must never select a corner.
+	if tile_at(rows, cell) != "#" or rows.size() < 2 or rows[cell.y].length() < 2:
+		return -1
+	var top := cell.y == 0
+	var bottom := cell.y == rows.size() - 1
+	var left := cell.x == 0
+	var right := cell.x == rows[cell.y].length() - 1
+	if not (top or bottom) or not (left or right):
+		return -1
+	return (2 if bottom else 0) + (1 if right else 0)
+
+
+static func draw_corner(canvas: CanvasItem, rows: Array[String], cell: Vector2i, dest: Rect2, viewport: Rect2, fade: float) -> bool:
+	if not USE_MATCHED_PALETTE:
+		return false
+	var index := corner_index(rows, cell)
+	if index < 0:
+		return false
+	draw_state_pair(canvas, CORNERS, dest, viewport, Vector2(index * 32, 0), Vector2(0, 32), fade)
+	return true

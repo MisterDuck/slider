@@ -1,5 +1,7 @@
 # Connected jungle artwork — floor v5
 
+> Current default uses the [v6 palette and corner polish](../palette_v6/README.md), keeping these connected shapes and blocker assets.
+
 User requested better-looking grey-to-green floor artwork, then asked that visuals cross square boundaries in the floor, borders and interior blockers. This is a reversible visual draft, using the current 32px native / 64px display grid.
 
 ![Connected board preview](connected_board_preview.png)
