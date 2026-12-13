@@ -134,6 +134,59 @@ for(let i=0;i<14;i++){
  }
  copy(a,decor,i*32,0,true);copy(a,decor,i*32,32);
 }
+// Five types of coherent native patch, four sizes/variants each.
+// All are transparent overlays with irregular density and flat colors.
+// 96px slots, 5 columns by 4 rows. No tile-local motif positions.
+const patchAtlas=raster(480,384);
+const patchSizes=[[64,64],[64,64],[96,64],[64,96]];
+function makePatch(kind,variant){
+ const [w,h]=patchSizes[variant],a=raster(w,h),R=rng(8119+kind*503+variant*179);
+ const cx=w/2,cy=h/2,rx=w*.43,ry=h*.42,phase=R()*6.28;
+ function field(x,y){
+   const u=(x-cx)/rx,v=(y-cy)/ry,t=Math.atan2(v,u);
+   return Math.hypot(u,v)/(1+.16*Math.cos(3*t+phase)+.12*Math.sin(5*t+phase));
+ }
+ // Small overlapping moss/leaf groups create one organic footprint,
+ // instead of an opaque ellipse or regularly spaced tile stamps.
+ const centers=[];
+ for(let i=0;i<350&&centers.length<35;i++){
+   const x=4+R()*(w-8),y=4+R()*(h-8);
+   if(field(x,y)>.95||centers.some(p=>Math.hypot(x-p[0],y-p[1])<5))continue;
+   centers.push([x,y]);
+ }
+ for(const [x,y] of centers){
+   const r=2+R()*3;
+   ellipse(a,x,y,r,r*.66,kind===1?62:56);
+   if(R()<.65)ellipse(a,x+2,y-1,r*.75,r*.6,kind===1?64:59);
+   if(kind===2||kind===4||kind===0){
+     for(let j=0;j<2;j++){let q=x+(R()-.5)*5,z=y+(R()-.5)*5;
+       ellipse(a,q-1,z,1.6,1.4,7);ellipse(a,q+1,z-1,1.6,1.4,8);ellipse(a,q+1,z+1,1.3,1.2,6);
+     }
+   }
+ }
+ const placed=[];
+ const target=[19,25,36,22,24][kind]+(variant>=2?8:0);
+ for(let attempt=0;attempt<900&&placed.length<target;attempt++){
+   let x=Math.floor(5+R()*(w-10)),y=Math.floor(5+R()*(h-10));
+   const f=field(x,y);
+   if(f>.98||R()<Math.max(0,f-.60)*1.1||placed.some(p=>Math.hypot(x-p[0],y-p[1])<5.2))continue;
+   placed.push([x,y]);
+   let type=kind===4?(R()<.46?0:R()<.55?1:2):kind;
+   if(type===0){
+     const flowers=[[30,31,36],[35,36,33],[39,40,36],[32,36,35],[31,32,35]];
+     const cs=flowers[(variant+(R()<.23?1:0))%flowers.length];
+     flatBloom(a,x,y,cs[0],cs[1],cs[2],R()<.25?3:2);
+   }else if(type===1){
+     let r=1.5+R()*2.3;ellipse(a,x,y,r,r*(.85+R()*.15),[87,88,89,63][Math.floor(R()*4)]);
+   }else if(type===2){
+     ellipse(a,x-1,y,2.1,1.7,8);ellipse(a,x+1,y-1,2,1.7,9);ellipse(a,x+1,y+1,1.8,1.5,7);put(a,x,y+2,5);
+   }else{
+     poly(a,[[x-3,y+1],[x-1,y-2],[x+3,y-2],[x+1,y+2]],75);line(a,x-2,y,x+2,y-1,77);
+   }
+ }
+ return a;
+}
+for(let kind=0;kind<5;kind++)for(let variant=0;variant<4;variant++)copy(makePatch(kind,variant),patchAtlas,kind*96,variant*96);
 // Each length/variant is drawn as ONE continuous native panel, then sliced
 // at runtime; no tile-local restart. Rows store muted/full paired artwork.
 // Horizontal panels are rotated clockwise by the renderer for vertical runs.
@@ -149,14 +202,18 @@ for(let len=2;len<=4;len++)for(let variant=0;variant<2;variant++){
  // Continuous ochre-green vine, two-tone stem, sparse varied leaves. Avoid
  // tree-trunk-sized brown bands, and keep all art within blocked cells.
  for(let k=1;k<pts.length;k++){
-   line(a,...pts[k-1],...pts[k],16,2);
-   line(a,pts[k-1][0],pts[k-1][1]-1,pts[k][0],pts[k][1]-1,18,1);
-   line(a,pts[k-1][0],pts[k-1][1]-2,pts[k][0],pts[k][1]-2,19,0);
+   line(a,...pts[k-1],...pts[k],16,3);
+   line(a,pts[k-1][0],pts[k-1][1]-1,pts[k][0],pts[k][1]-1,18,2);
+   line(a,pts[k-1][0],pts[k-1][1]-2,pts[k][0],pts[k][1]-2,20,0);
  }
  for(let x=10;x<w-8;x+=13){
    const y=16+5*Math.sin(x*.095+variant*1.8)+3*Math.sin(x*.21+variant);
    leaf(a,x,y,(Math.floor(x/13)+variant)%2?-1.05:1.1,10+(x%3),7,1,0);
-   if((x+variant)%3===0)leaf(a,x,y,-2.4,8,5,0,1);
+   if((x+variant)%3===0){
+     const end=[x+6,y-7];line(a,x,y,...end,16,1);line(a,x,y-1,end[0],end[1]-1,19);
+     leaf(a,...end,-2.4,8,5,0,1);
+     if(variant===1)flatBloom(a,end[0],end[1],30,31,36,2);
+   }
  }
  const row=((len-2)*2+variant)*64;
  copy(a,vineRuns,0,row,true);copy(a,vineRuns,0,row+32);
@@ -180,22 +237,18 @@ for(let y=0;y<8;y++)for(let x=0;x<12;x++){
  let live=x<6;let col=(x%2===0?0:1);let mat=sub(materials,col*96+(x%3)*32,(live?192:0)+(y%3)*32,32,32);copy(mat,preview,x*32,y*32);
  if(wall){rect(preview,x*32,y*32,32,32,2);let z=sub(foliage,((x+y*3)%8)*32,0,32,32);copy(z,preview,x*32,y*32,false,true);if((x+y*7)%5===0)copy(sub(decor,((x+y)%2+6)*32,0,32,32),preview,x*32,y*32,false,true);if(x===4&&y===2||x===7&&y===5)copy(sub(decor,4*32,0,32,32),preview,x*32,y*32,false,true);}
 }
-for(const [cx,cy,kind] of [[65,80,0],[139,65,9],[91,160,11],[151,197,13]]){
- for(const [dx,dy] of [[-20,-11],[-6,5],[9,-13],[20,9],[-11,22]]){
-  const motif=sub(decor,kind*32+8,40,16,16);
-  // Keep sample motifs off the wall cells and unrestored half.
-  for(let y=0;y<16;y++)for(let x=0;x<16;x++){
-   const px=cx+dx-8+x,py=cy+dy-8+y;
-   const tx=Math.floor(px/32),ty=Math.floor(py/32);
+for(const [cx,cy,kind,variant] of [[62,65,0,2],[145,69,1,1],[82,150,2,3],[152,185,4,0]]){
+ const [w,h]=patchSizes[variant],motif=sub(patchAtlas,kind*96,variant*96,w,h);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const px=cx-w/2+x,py=cy-h/2+y,tx=Math.floor(px/32),ty=Math.floor(py/32);
    const wall=tx===0||tx===11||ty===0||ty===7||(tx===4&&ty===2)||(tx===7&&ty===5);
-   const c=motif.p[y*16+x];
+   const c=motif.p[y*w+x];
    if(c&&!wall&&tx<6&&tx>0&&ty>0&&ty<7)put(preview,px,py,c);
-  }
  }
 }
 copy(sub(vineRuns,0,0,64,32),preview,32,0,false,true);
 copy(sub(vineRuns,0,128,96,32),preview,160,0,false,true);
 copy(sub(vineRuns,0,256,128,32),preview,96,224,false,true);
-return {"materials.png":png(materials),"foliage.png":png(foliage),"backdrop.png":png(backdrop),"decorations.png":png(decor),"vine_runs.png":png(vineRuns),"preview.png":png(preview)};
+return {"materials.png":png(materials),"foliage.png":png(foliage),"backdrop.png":png(backdrop),"decorations.png":png(decor),"vine_runs.png":png(vineRuns),"floor_patches.png":png(patchAtlas),"preview.png":png(preview)};
 }
 for (const [name, bytes] of Object.entries(buildPack())) fs.writeFileSync(path.join(__dirname,name),bytes);

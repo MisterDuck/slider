@@ -22,3 +22,6 @@ User screenshot showed decoration coverage looked sparse. Raised restored-floor 
 
 ### World-space decoration clusters
 Floor decorations now use deterministic 64px world anchors (78% of anchors populated), each generating 3–5 motifs with irregular offsets and occasional mixed variants. Stamps may span tile boundaries and are clipped by the existing restoration mask; wall substrate uses the bare material. The former 78% per-tile occupancy is no longer the density metric. Long-vine placement increases to 85% of eligible wall groups, with contrasting continuous stems and brighter leaves. No collision changes; engine review pending.
+
+### Coherent patches (current)
+`floor_patches.png` is 480×384, twenty transparent overlays in 96px slots (five types: flowers, pebbles, clover, leaf litter, mixed; four shape variants: two 64×64, 96×64, 64×96). One 80px-spaced world anchor picks one overlay with deterministic jitter, clipped to the tile via shared source coordinates. Anchor probabilities: flowers 25%, pebbles 18%, clover 12%, litter 5%, mixed 10%, empty 30%. This supersedes the scattered 16px motif clusters. Vine group placement remains 85%; preferred lengths 2/3/4 have weights 20/35/45 before wall constraints. Thicker stems, branchlets and occasional blossoms. Underlay, collision, U/I/T/Y unchanged. Sample preview is an atlas composition, not an engine render.
