@@ -4,6 +4,8 @@ extends Node2D
 const Generator = preload("res://scripts/level_generator.gd")
 const Rules = preload("res://scripts/tile_rules.gd")
 const ChameleonFrames = preload("res://art/chameleon/sprites/chameleon_frames.tres")
+const JungleArt = preload("res://art/jungle/jungle_renderer.gd")
+const USE_JUNGLE_ART := true # Visual-only draft preview; false restores old floor/walls.
 
 const CELL := 44
 const VIEW_CELLS := 12
@@ -96,6 +98,7 @@ var player_visual: AnimatedSprite2D
 
 
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_setup_input()
 	hud = Label.new()
 	hud.position = Vector2(172, 55)
@@ -687,6 +690,19 @@ func _draw() -> void:
 	for y in rows.size():
 		for x in rows[y].length():
 			var cell := Vector2i(x, y)
+			if USE_JUNGLE_ART and rows[y][x] != "E":
+				var tile_rect := Rect2(VIEW_ORIGIN + Vector2(x * CELL - camera_x, y * CELL), Vector2(CELL, CELL))
+				if not tile_rect.intersects(viewport):
+					continue
+				var is_wall: bool = rows[y][x] == "#"
+				var tile_fade: float = scenery_fade if is_wall else (visual_fades.get(cell, 0.0) if clean_cells.has(cell) else 0.0)
+				JungleArt.draw_cell(self, cell, tile_rect, viewport, is_wall, tile_fade)
+				# Preserve the existing immediate, non-color restoration marker.
+				if not is_wall and clean_cells.has(cell):
+					var mark := Rect2(VIEW_ORIGIN + Vector2(x * CELL + 32 - camera_x, y * CELL + 34), Vector2(5, 3))
+					if mark.intersects(viewport):
+						draw_rect(mark.intersection(viewport), Color("#e0e6bc"))
+				continue
 			var rect := Rect2(VIEW_ORIGIN + Vector2(x * CELL - camera_x, y * CELL), Vector2(CELL - 2, CELL - 2))
 			if not rect.intersects(viewport):
 				continue
