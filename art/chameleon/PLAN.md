@@ -4,6 +4,7 @@
 **Approved core theme:** a mysterious force has stolen the world's colors. A magical green chameleon restores them, one tile at a time. Enemies try to stop him, not undo his work. Every eligible square becomes painted as the chameleon moves. Completion means no unpainted squares remain; the timer is the arcade challenge. A story villain or explanation for the timer is intentionally not locked. Game name and mascot name are TBD.
 
 ### Confirmed by discussion
+- **Enemy identity (decision 7): varied shadow creatures.** Enemies are a family of shadow creatures associated with the mysterious force that stole the world's colors. Create several genuinely distinct silhouettes, movement animations and gameplay roles, rather than merely recoloring one sprite. A shared dark palette and contrasting eyes/accents are proposed visual cues, subject to sprite review. Individual enemy types, attacks and behavior remain proposals until approved. No enemy can undo tile restoration or remove color from the world during play.
 - **Faded world presentation (decision 6):** at level start, nonpaintable environmental scenery (trees, walls, rocks and similar obstacles) retains muted, partially desaturated colors, while unvisited playable floor tiles are grayscale. Restored playable tiles regain their vibrant natural palette via the approved gradual fade. Upon successful level completion, surrounding scenery gradually regains its full natural colors as a visual reward, without altering collision, objectives, scoring or the logical victory time. No splash, particles, flash or paint trail for restoration. The mascot remains green with its rainbow crest; enemies and pickups retain distinct readable gameplay palettes. Exact saturation levels and completion fade duration are playtest tuning, not approved constants.
 - **First world (decision 5): tropical jungle.** Establish the visual standard with dense tropical vegetation, vines, vibrant flowers and moss-covered stone. Ancient ruins can provide visual variety as levels progress; the specific level layouts, terrain palette and obstacles are still open. Retain subtle playable tile boundaries, gradual natural color restoration and strong contrast around the green mascot.
 - **Hybrid environment appearance (decision 4):** playable floor cells retain subtle square boundaries so individual uncolored tiles, routes and remaining objectives are easy to identify at arcade speed. Terrain textures and surrounding scenery (trees, rocks, walls, roots and other obstacles) should look natural and belong to the biome rather than resembling a uniform checkerboard. Use restrained pixel borders or texture edges, not thick high-contrast grid lines; keep the boundaries readable in both desaturated and restored states and throughout gradual color restoration. Scenery must not obscure playable cells or suggest that nonwalkable obstacles are paintable. Decoration does not alter collision or gameplay rules.
@@ -27,14 +28,26 @@ Use native 16×16 tiles and sprite cells; one-pixel dark outline, flat palette, 
 | Painted floor | Color restored | Original vibrant palette, same material and texture; redundant state cue |
 | Wall | Impassable stone | Dark outlined raised block |
 | Basic projectile | Paint pellet | Bright pink compact blob |
-| Patrol enemy | Ink blot | Purple blob with dark outline, contrasting eyes |
+| Patrol enemy | Shadow creature (first draft: blob) | Distinct dark silhouette, contrasting eyes; final sprite pending |
 | Score pickup | Pigment crystal | Golden diamond |
 | Time limit | Race to restore | HUD countdown; low-time cue later |
 | Level complete | Color restored | Completion presentation TBD; no tile-restoration splash |
-| Possible future enemy | Color thief's minion | Pursues or obstructs the chameleon; never removes painted tiles |
+| Possible future enemies | Varied shadow creatures | Distinct silhouettes and behavior; pursue, patrol or obstruct without removing painted tiles |
 | Possible future hazard | Slippery wet paint / ice | Distinct icon and texture; behavior TBD |
 
 Painting is a visual response to the existing overlap rule, not a new paint trail mechanic. The gradual palette fade is visual only, not authoritative state. Initial fade duration to playtest: 0.4 seconds (proposed, not approved); use nearest-neighbor filtering and preserve the pixel grid. Pause freezes ongoing fades; restart clears them; on victory allow any remaining visual fades to finish without delaying the logical win. Recoloring or unpainting tiles is explicitly excluded from all modes. Generated levels remain on their certified ruleset until any new hazards or enemies can be verified.
+
+### Enemy family concepts (proposed, not approved individually)
+| Candidate | Silhouette | Potential behavior |
+|---|---|---|
+| Shadow Blob | Round, squat blob | Simple patrol |
+| Shadow Stalker | Narrow, pointed, hunched creature | Pursues the player |
+| Shadow Crawler | Low, wide creature with short legs | Scuttles along a route |
+| Shadow Brute | Broad, blocky body | Slow, difficult-to-defeat threat |
+| Shadow Wisp | Floating, tapered form | Drifts over obstacles, if rules permit |
+| Shadow Serpent | Short segmented silhouette | Straight-line bursts |
+
+These are candidates, not a required roster or committed mechanics. Give each an identifiable silhouette at native resolution, not color alone. Introduce types gradually and retain the certified generated-mode restrictions. None may unpaint tiles.
 
 ## 3. World concepts (traditional adventure direction approved; examples proposed)
 | World | Unpainted | Painted | Obstacles / decoration |
