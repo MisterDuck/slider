@@ -7,6 +7,10 @@ const Rules = preload("res://scripts/tile_rules.gd")
 const CELL := 44
 const ORIGIN := Vector2i(172, 132)
 const SPEED := 4.0 # Tile widths per second; initial estimate from the reference video.
+const ENEMY_SPEED := 1.5
+const SHOT_SPEED := 9.0
+const SHOT_COOLDOWN := 0.35
+const SHOT_LIFETIME := 0.9
 const START_TIME := 150.0
 const MAP := [
 	"##############",
@@ -23,9 +27,22 @@ const MAP := [
 	"##############",
 ]
 
-const MENU := ["Handcrafted level", "Generated: small", "Generated: medium", "Generated: large", "Play a seed"]
+const LEVELS := [
+	{"rows": MAP, "time": 150.0, "pickup": Vector2i(8, 4)},
+	{"rows": [
+		"##############", "#............#", "#.##....##...#", "#............#",
+		"#...##.......#", "#............#", "#......##....#", "#............#",
+		"#..##........#", "#............#", "#............#", "##############",
+	], "time": 130.0, "pickup": Vector2i(11, 8), "enemy_a": Vector2(7.5, 4.5), "enemy_b": Vector2(11.5, 4.5)},
+	{"rows": [
+		"##############", "#............#", "#..###.......#", "#............#",
+		"#.......##...#", "#............#", "#..##........#", "#............#",
+		"#.......###..#", "#............#", "#............#", "##############",
+	], "time": 120.0, "pickup": Vector2i(11, 2), "enemy_a": Vector2(3.5, 7.5), "enemy_b": Vector2(9.5, 7.5)},
+]
+const MENU := ["Handcrafted campaign", "Generated: small", "Generated: medium", "Generated: large", "Play a seed"]
 const KEYPAD := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "DEL", "0", "PLAY"]
-enum Phase { TITLE, PLAYING, PAUSED, WON, LOST, SEED_ENTRY }
+enum Phase { TITLE, PLAYING, PAUSED, WON, LOST, SEED_ENTRY, HIT }
 
 var phase: Phase = Phase.TITLE
 var menu_index := 0
@@ -37,6 +54,21 @@ var preset := -1 # -1 = fixed level
 var seed := 0
 var rows: Array[String] = []
 var level_time := START_TIME
+var campaign_level := 0
+var score := 0
+var score_at_level_start := 0
+var pickup_pos := Vector2i(-1, -1)
+var pickup_collected := false
+var enemy_active := false
+var enemy_pos := Vector2.ZERO
+var enemy_a := Vector2.ZERO
+var enemy_b := Vector2.ZERO
+var enemy_forward := true
+var shot_active := false
+var shot_pos := Vector2.ZERO
+var shot_direction := Vector2.RIGHT
+var shot_life := 0.0
+var shot_cooldown := 0.0
 var player := Vector2i(1, 1)
 var player_pos := Vector2(1.5, 1.5)
 var facing := Vector2.RIGHT
@@ -70,6 +102,7 @@ func _setup_input() -> void:
 	_bind_key("move_down", KEY_DOWN)
 	_bind_key("confirm", KEY_ENTER)
 	_bind_key("confirm", KEY_SPACE)
+	_bind_key("fire", KEY_SPACE)
 	_bind_key("pause", KEY_ESCAPE)
 	_bind_key("restart", KEY_R)
 	_bind_key("back", KEY_BACKSPACE)
@@ -82,6 +115,7 @@ func _setup_input() -> void:
 	_bind_axis("move_up", JOY_AXIS_LEFT_Y, -1.0)
 	_bind_axis("move_down", JOY_AXIS_LEFT_Y, 1.0)
 	_bind_pad("confirm", JOY_BUTTON_A)
+	_bind_pad("fire", JOY_BUTTON_A)
 	_bind_pad("pause", JOY_BUTTON_START)
 	_bind_pad("restart", JOY_BUTTON_X)
 	_bind_pad("back", JOY_BUTTON_B)
@@ -121,6 +155,14 @@ func _reset_board() -> void:
 			if rows[y][x] == ".":
 				dirty_count += 1
 	remaining = level_time
+	score = score_at_level_start
+	pickup_collected = false
+	enemy_active = preset < 0 and campaign_level > 0
+	enemy_pos = enemy_a
+	enemy_forward = true
+	shot_active = false
+	shot_life = 0.0
+	shot_cooldown = 0.0
 	# The spawn cell is initially clean; subsequent visits never count twice.
 	_paint_overlap()
 
@@ -137,6 +179,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if phase == Phase.SEED_ENTRY:
 		_seed_input(event)
 		return
+	if phase == Phase.PLAYING and event.is_action_pressed("fire"):
+		_fire()
+		get_viewport().set_input_as_handled()
+		return
 	if phase == Phase.TITLE and (event.is_action_pressed("move_up") or event.is_action_pressed("move_down")):
 		menu_index = posmod(menu_index + (-1 if event.is_action_pressed("move_up") else 1), MENU.size())
 		_update_hud()
@@ -150,16 +196,25 @@ func _unhandled_input(event: InputEvent) -> void:
 				keypad_index = 0
 				phase = Phase.SEED_ENTRY
 			elif menu_index == 0:
-				_load_fixed()
+				score = 0
+				score_at_level_start = 0
+				_load_campaign(0)
 				phase = Phase.PLAYING
 			else:
 				phase = Phase.PLAYING if _load_generated(menu_index - 1, randi()) else Phase.TITLE
 			_update_hud()
 			queue_redraw()
 			get_viewport().set_input_as_handled()
-		elif phase == Phase.WON or phase == Phase.LOST or phase == Phase.PAUSED:
-			_reset_board()
-			phase = Phase.PLAYING
+		elif phase == Phase.WON or phase == Phase.LOST or phase == Phase.PAUSED or phase == Phase.HIT:
+			if phase == Phase.WON and preset < 0:
+				if campaign_level + 1 < LEVELS.size():
+					_load_campaign(campaign_level + 1)
+					phase = Phase.PLAYING
+				else:
+					phase = Phase.TITLE
+			else:
+				_reset_board()
+				phase = Phase.PLAYING
 			_update_hud()
 			queue_redraw()
 			get_viewport().set_input_as_handled()
@@ -171,7 +226,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_update_hud()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("restart") and not event.is_echo():
-		if phase == Phase.WON or phase == Phase.LOST or phase == Phase.PLAYING or phase == Phase.PAUSED:
+		if phase == Phase.WON or phase == Phase.LOST or phase == Phase.PLAYING or phase == Phase.PAUSED or phase == Phase.HIT:
 			if preset >= 0:
 				phase = Phase.PLAYING if _load_generated(preset, randi()) else Phase.TITLE
 			else:
@@ -181,7 +236,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			queue_redraw()
 			get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("back") and not event.is_echo():
-		if phase == Phase.PAUSED or phase == Phase.WON or phase == Phase.LOST:
+		if phase == Phase.PAUSED or phase == Phase.WON or phase == Phase.LOST or phase == Phase.HIT:
 			phase = Phase.TITLE
 			_update_hud()
 			queue_redraw()
@@ -232,11 +287,21 @@ func _append_digit(digit: String) -> void:
 
 
 func _load_fixed() -> void:
+	_load_campaign(0)
+
+
+func _load_campaign(index: int) -> void:
 	preset = -1
 	seed = 0
-	level_time = START_TIME
+	campaign_level = index
+	var level: Dictionary = LEVELS[index]
+	level_time = level.time
+	score_at_level_start = score
+	pickup_pos = level.pickup
+	enemy_a = level.get("enemy_a", Vector2.ZERO)
+	enemy_b = level.get("enemy_b", Vector2.ZERO)
 	rows.clear()
-	for row in MAP:
+	for row in level.rows:
 		rows.append(row)
 	_reset_board()
 
@@ -251,6 +316,9 @@ func _load_generated(next_preset: int, next_seed: int) -> bool:
 	seed = next_seed
 	rows = result.rows
 	level_time = result.time
+	score = 0
+	score_at_level_start = 0
+	pickup_pos = Vector2i(-1, -1)
 	_reset_board()
 	return true
 
@@ -266,6 +334,10 @@ func _physics_process(delta: float) -> void:
 	var direction := _direction()
 	if direction != Vector2.ZERO:
 		_move(direction, SPEED * delta)
+	shot_cooldown = maxf(0.0, shot_cooldown - delta)
+	_tick_projectile(delta)
+	_tick_enemy(delta)
+	_check_contact()
 	_update_hud()
 
 
@@ -305,8 +377,70 @@ func _move(direction: Vector2, distance: float) -> void:
 		player_pos = candidate
 		player = Vector2i(floori(player_pos.x), floori(player_pos.y))
 		_paint_overlap()
+		_collect_pickup()
 		left -= step_size
 	queue_redraw()
+
+
+func _collect_pickup() -> void:
+	if preset >= 0 or pickup_collected or pickup_pos.x < 0:
+		return
+	if player_pos.distance_to(Vector2(pickup_pos) + Vector2(0.5, 0.5)) <= 0.45:
+		pickup_collected = true
+		score += 100
+		queue_redraw()
+
+
+func _fire() -> void:
+	if preset >= 0 or shot_active or shot_cooldown > 0.0:
+		return
+	shot_active = true
+	shot_direction = facing.normalized()
+	shot_pos = player_pos
+	shot_life = SHOT_LIFETIME
+	shot_cooldown = SHOT_COOLDOWN
+	queue_redraw()
+
+
+func _tick_projectile(delta: float) -> void:
+	if not shot_active:
+		return
+	shot_life -= delta
+	if shot_life <= 0.0:
+		shot_active = false
+		queue_redraw()
+		return
+	var distance := SHOT_SPEED * delta
+	while distance > 0.00001:
+		var step_size := minf(distance, Rules.MAX_SWEEP)
+		var candidate := shot_pos + shot_direction * step_size
+		var cell := Vector2i(floori(candidate.x), floori(candidate.y))
+		if cell.y < 0 or cell.y >= rows.size() or cell.x < 0 or cell.x >= rows[cell.y].length() or rows[cell.y][cell.x] == "#":
+			shot_active = false
+			break
+		shot_pos = candidate
+		if enemy_active and shot_pos.distance_to(enemy_pos) <= 0.42:
+			enemy_active = false
+			shot_active = false
+			score += 50
+			break
+		distance -= step_size
+	queue_redraw()
+
+
+func _tick_enemy(delta: float) -> void:
+	if not enemy_active:
+		return
+	var target := enemy_b if enemy_forward else enemy_a
+	enemy_pos = enemy_pos.move_toward(target, ENEMY_SPEED * delta)
+	if enemy_pos.distance_to(target) < 0.001:
+		enemy_forward = not enemy_forward
+	queue_redraw()
+
+
+func _check_contact() -> void:
+	if enemy_active and player_pos.distance_to(enemy_pos) <= 0.52:
+		phase = Phase.HIT
 
 
 func _update_hud() -> void:
@@ -324,13 +458,21 @@ func _update_hud() -> void:
 					hud.text += "\n"
 				hud.text += "  %s%-5s" % [">" if i == keypad_index else " ", KEYPAD[i]]
 		Phase.PLAYING:
-			hud.text = "Dirty: %d   Time: %d%s\nWASD / Arrows / Stick / D-pad    Esc / Start: pause" % [dirty_count, ceili(remaining), "   Seed: %d" % seed if preset >= 0 else ""]
+			if preset < 0:
+				hud.text = "Level: %d/%d   Dirty: %d   Time: %d   Score: %d\nMove: WASD/Stick   Fire: Space/A   Pause: Esc/Start" % [campaign_level + 1, LEVELS.size(), dirty_count, ceili(remaining), score]
+			else:
+				hud.text = "Dirty: %d   Time: %d   Seed: %d\nWASD / Arrows / Stick / D-pad    Esc / Start: pause" % [dirty_count, ceili(remaining), seed]
 		Phase.PAUSED:
-			hud.text = "PAUSED   |   Esc / Start: resume   Enter / A: retry\nR / X: new seed (generated)    Backspace / B: menu"
+			hud.text = "PAUSED   |   Esc / Start: resume   Enter / A: retry\nR / X: %s    Backspace / B: menu" % ["restart level" if preset < 0 else "new seed"]
 		Phase.WON:
-			hud.text = "ALL TILES CLEAN!%s   |   Enter / A: retry\nR / X: new seed (generated)    Backspace / B: menu" % ["   Seed: %d" % seed if preset >= 0 else ""]
+			if preset < 0:
+				hud.text = "LEVEL %d CLEAN!   Score: %d\nEnter / A: %s     Backspace / B: menu" % [campaign_level + 1, score, "next level" if campaign_level + 1 < LEVELS.size() else "finish campaign"]
+			else:
+				hud.text = "ALL TILES CLEAN!   Seed: %d   |   Enter / A: retry\nR / X: new seed    Backspace / B: menu" % seed
 		Phase.LOST:
-			hud.text = "TIME UP%s   |   Enter / A: retry\nR / X: new seed (generated)    Backspace / B: menu" % ["   Seed: %d" % seed if preset >= 0 else ""]
+			hud.text = "TIME UP%s   |   Enter / A: retry\nR / X: %s    Backspace / B: menu" % ["   Seed: %d" % seed if preset >= 0 else "", "restart level" if preset < 0 else "new seed"]
+		Phase.HIT:
+			hud.text = "CAUGHT!   |   Enter / A: retry level\nBackspace / B: menu"
 
 
 func _draw() -> void:
@@ -350,5 +492,14 @@ func _draw() -> void:
 			else:
 				draw_rect(rect, Color("#dd876f"))
 	var center := Vector2(origin) + player_pos * tile_size
+	if preset < 0 and not pickup_collected:
+		var item_center := Vector2(origin) + (Vector2(pickup_pos) + Vector2(0.5, 0.5)) * tile_size
+		draw_circle(item_center, tile_size * 0.17, Color("#ffe17b"))
+	if enemy_active:
+		var foe_center := Vector2(origin) + enemy_pos * tile_size
+		draw_circle(foe_center, tile_size * 0.30, Color("#ac77e5"))
+		draw_arc(foe_center, tile_size * 0.24, 0.0, TAU, 16, Color("#4b225e"), 2.0)
+	if shot_active:
+		draw_circle(Vector2(origin) + shot_pos * tile_size, tile_size * 0.10, Color("#fff6e7"))
 	draw_circle(center, tile_size * Rules.PLAYER_RADIUS, Color("#f7db76"))
 	draw_line(center, center + Vector2(facing) * tile_size * 0.28, Color("#354052"), 4.0)

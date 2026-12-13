@@ -1,0 +1,104 @@
+extends SceneTree
+## Validates progression and the first original score/combat loop.
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var game: Variant = load("res://scenes/graybox.tscn").instantiate()
+	if game.get_script() == null:
+		_fail("The game scene script did not compile.")
+		return
+	root.add_child(game)
+	for level_index in 3:
+		game._load_campaign(level_index)
+		game.phase = 1 # PLAYING
+		if game.preset != -1 or game.level_time <= 0.0:
+			_fail("Campaign level configuration is invalid.")
+			return
+		var route: Array[Vector2i] = []
+		var visited: Dictionary = {}
+		_build_route(game.rows, game.player, visited, route)
+		for direction in route:
+			game._move(Vector2(direction), 1.0)
+		if game.dirty_count != 0 or game.phase != 3:
+			_fail("Campaign level %d has unreachable dirty tiles." % [level_index + 1])
+			return
+		if not game.pickup_collected:
+			_fail("The pickup in campaign level %d was not reachable." % [level_index + 1])
+			return
+	game.score = 0
+	game._load_campaign(0)
+	game.phase = 1
+	game.player_pos = Vector2(game.pickup_pos) + Vector2(0.5, 0.5)
+	game._collect_pickup()
+	game._collect_pickup()
+	if game.score != 100:
+		_fail("The pickup must award points only once.")
+		return
+	game.phase = 3 # WON
+	game._unhandled_input(_key(KEY_ENTER))
+	if game.campaign_level != 1 or game.phase != 1 or game.score != 100 or not game.enemy_active:
+		_fail("Winning level one must advance with score intact.")
+		return
+	var enemy_start: Vector2 = game.enemy_pos
+	game.phase = 2 # PAUSED
+	game._physics_process(1.0)
+	if game.enemy_pos != enemy_start:
+		_fail("Enemy movement must stop while paused.")
+		return
+	game.phase = 1
+	game._tick_enemy(0.25)
+	if game.enemy_pos == enemy_start:
+		_fail("The enemy must patrol during active play.")
+		return
+	game.player_pos = game.enemy_pos - Vector2(0.8, 0.0)
+	game.facing = Vector2.RIGHT
+	game._unhandled_input(_key(KEY_SPACE))
+	if not game.shot_active:
+		_fail("Space must fire in active campaign gameplay instead of confirming a menu.")
+		return
+	game._tick_projectile(0.12)
+	if game.enemy_active or game.score != 150:
+		_fail("A projectile should defeat the enemy and award points.")
+		return
+	game._reset_board()
+	game.phase = 1
+	game.player_pos = game.enemy_pos
+	game._check_contact()
+	if game.phase != 6: # HIT
+		_fail("Contact with the enemy must end the attempt.")
+		return
+	game._unhandled_input(_key(KEY_ENTER))
+	if game.phase != 1 or game.campaign_level != 1 or game.score != 100 or not game.enemy_active:
+		_fail("Retry must restore the current stage and its starting score.")
+		return
+	print("PASS: 3 campaign maps, pickup, next stage, pause, patrol, shot, hit, retry")
+	quit(0)
+
+
+func _build_route(rows: Array[String], cell: Vector2i, visited: Dictionary, route: Array[Vector2i]) -> void:
+	visited[cell] = true
+	for direction in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
+		var next: Vector2i = cell + direction
+		if next.y < 0 or next.y >= rows.size() or next.x < 0 or next.x >= rows[next.y].length():
+			continue
+		if rows[next.y][next.x] == "#" or visited.has(next):
+			continue
+		route.append(direction)
+		_build_route(rows, next, visited, route)
+		route.append(-direction)
+
+
+func _key(code: Key) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = true
+	return event
+
+
+func _fail(reason: String) -> void:
+	push_error(reason)
+	quit(1)
