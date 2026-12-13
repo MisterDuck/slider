@@ -2,12 +2,20 @@
 
 A planned original, controller-first PC game inspired by the tile-cleaning premise of the 1991 Game Gear title *Slider/Skweek*. It will use a new name, original levels, characters, art, and music. Alongside a handcrafted campaign, it will have a seeded random-level mode with verified winnable maps. The repository now contains an early playable graybox and a development plan. The existing `slider` repository name is historical project shorthand, not release branding.
 
-Read [the development plan](docs/PLAN.md) for the gameplay specification, research checklist, input design, architecture, milestones, testing, and release criteria.
+Read the current specification and implementation roadmap linked below before changing gameplay. The older development plan records prototype context and research.
 The [approved original-game direction](art/chameleon/PLAN.md) defines the chameleon theme, three-life arcade rules, and future mechanics. The prototype now uses the original draft eight-direction chameleon sprite; the ground, walls, enemies, pickups, and UI still use temporary procedural/shaped visuals.
 
 For the original game's reference material, see the [categorized mechanics catalog](docs/research/mechanics-catalog.md): separate tables for **items and weapons, tile and obstacle types, monsters, and bonuses**, each with video timestamps, source links, and confidence notes. Our game uses its own designs and rules.
 
 See the plan for how generated levels are validated, how controller support works, and which features are scheduled for the first release.
+
+## Current design and next development tasks
+
+- [Game specification (decisions 1–158)](docs/GAME_SPEC.md) — authoritative target design.
+- [Implementation roadmap and existing-code audit](docs/IMPLEMENTATION.md) — incremental task checklist and current sprite replacement priority.
+- [Original decision history](art/chameleon/PLAN.md) and [historical prototype plan](docs/PLAN.md) — reference only where they differ from the consolidated specification.
+
+The gameplay instructions below describe the committed graybox, not the final approved game. The target has 99 levels, endless mode, no scoring, random temporary pickups and no breakable walls. The current mascot art is a rejected draft awaiting replacement; do not treat it as production-approved.
 
 ## Run the graybox
 
