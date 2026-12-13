@@ -60,7 +60,7 @@ func _run() -> void:
 	game.score = 987
 	game.lives = 1
 	game._unhandled_input(_key(KEY_ENTER))
-	if game.phase != 1 or game.campaign_level != 1 or game.lives != game.RUN_LIVES or game.score != 0 or game.shot_active:
+	if game.phase != 1 or game.campaign_level != 1 or game.lives != game.RUN_LIVES or game.score != 0 or not game.shots.is_empty():
 		_fail("A code must start at its level with three lives, zero score and no active ability.")
 		return
 	game.phase = 0

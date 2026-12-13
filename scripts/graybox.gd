@@ -19,9 +19,8 @@ const RUN_LIVES := 3
 const COLOR_FADE_SECONDS := 0.4 # Visual only; logical restoration remains immediate.
 const SCENERY_FADE_SECONDS := 0.8
 const FACING_NAMES := ["e", "se", "s", "sw", "w", "nw", "n", "ne"]
-const SHOT_SPEED := 9.0
-const SHOT_COOLDOWN := 0.35
-const SHOT_LIFETIME := 0.9
+const SHOT_SPEED := 8.0
+const SHOT_COOLDOWN := 0.5
 const START_TIME := 150.0
 const MAP := [
 	"##############",
@@ -82,10 +81,7 @@ var spawn_timer := 0.0
 var spawned_enemy_active := false
 var spawned_enemy_pos := Vector2.ZERO
 var spawned_enemy_forward := true
-var shot_active := false
-var shot_pos := Vector2.ZERO
-var shot_direction := Vector2.RIGHT
-var shot_life := 0.0
+var shots: Array[Dictionary] = []
 var shot_cooldown := 0.0
 var player := Vector2i(1, 1)
 var player_pos := Vector2(1.5, 1.5)
@@ -192,8 +188,7 @@ func _reset_board() -> void:
 	spawned_enemy_active = false
 	spawned_enemy_pos = Vector2(emitter_pos) + Vector2(0.5, 0.5)
 	spawned_enemy_forward = true
-	shot_active = false
-	shot_life = 0.0
+	shots.clear()
 	shot_cooldown = 0.0
 	# The spawn cell is initially clean; subsequent visits never count twice.
 	_paint_overlap(false)
@@ -554,45 +549,53 @@ func _collect_pickup() -> void:
 
 
 func _fire() -> void:
-	if preset >= 0 or shot_active or shot_cooldown > 0.0:
+	if preset >= 0 or phase != Phase.PLAYING or shot_cooldown > 0.0:
 		return
-	shot_active = true
-	shot_direction = facing.normalized()
-	shot_pos = player_pos
-	shot_life = SHOT_LIFETIME
+	shots.append({"pos": player_pos, "dir": facing.normalized()})
 	shot_cooldown = SHOT_COOLDOWN
 	queue_redraw()
 
 
 func _tick_projectile(delta: float) -> void:
-	if not shot_active:
+	if shots.is_empty():
 		return
-	shot_life -= delta
-	if shot_life <= 0.0:
-		shot_active = false
-		queue_redraw()
-		return
-	var distance := SHOT_SPEED * delta
-	while distance > 0.00001:
-		var step_size := minf(distance, Rules.MAX_SWEEP)
-		var candidate := shot_pos + shot_direction * step_size
-		var cell := Vector2i(floori(candidate.x), floori(candidate.y))
-		if cell.y < 0 or cell.y >= rows.size() or cell.x < 0 or cell.x >= rows[cell.y].length() or rows[cell.y][cell.x] == "#":
-			shot_active = false
-			break
-		shot_pos = candidate
-		if enemy_active and shot_pos.distance_to(enemy_pos) <= 0.42:
-			enemy_active = false
-			shot_active = false
-			score += 50
-			break
-		if spawned_enemy_active and shot_pos.distance_to(spawned_enemy_pos) <= 0.42:
-			spawned_enemy_active = false
-			spawn_timer = SPAWN_RETRY_DELAY
-			shot_active = false
-			score += 50
-			break
-		distance -= step_size
+	# Snapshot after player movement: every shot uses the same visible window this tick.
+	var visible_left := _camera_x() / CELL
+	var visible_right := visible_left + VIEW_CELLS
+	for i in range(shots.size() - 1, -1, -1):
+		var shot: Dictionary = shots[i]
+		var position: Vector2 = shot.pos
+		var direction: Vector2 = shot.dir
+		var spent := position.x < visible_left or position.x >= visible_right or position.y < 0.0 or position.y >= VIEW_CELLS
+		var distance := SHOT_SPEED * delta
+		while not spent and distance > 0.00001:
+			var step_size := minf(distance, Rules.MAX_SWEEP)
+			var candidate := position + direction * step_size
+			# The viewport edge wins over collision: offscreen targets are never hit.
+			if candidate.x < visible_left or candidate.x >= visible_right or candidate.y < 0.0 or candidate.y >= VIEW_CELLS:
+				spent = true
+				break
+			var cell := Vector2i(floori(candidate.x), floori(candidate.y))
+			if cell.y < 0 or cell.y >= rows.size() or cell.x < 0 or cell.x >= rows[cell.y].length() or rows[cell.y][cell.x] == "#":
+				spent = true
+				break
+			position = candidate
+			if enemy_active and enemy_pos.x >= visible_left and enemy_pos.x < visible_right and enemy_pos.y >= 0.0 and enemy_pos.y < VIEW_CELLS and position.distance_to(enemy_pos) <= 0.42:
+				enemy_active = false
+				spent = true
+				score += 50
+				break
+			if spawned_enemy_active and spawned_enemy_pos.x >= visible_left and spawned_enemy_pos.x < visible_right and spawned_enemy_pos.y >= 0.0 and spawned_enemy_pos.y < VIEW_CELLS and position.distance_to(spawned_enemy_pos) <= 0.42:
+				spawned_enemy_active = false
+				spawn_timer = SPAWN_RETRY_DELAY
+				spent = true
+				score += 50
+				break
+			distance -= step_size
+		if spent:
+			shots.remove_at(i)
+		else:
+			shots[i]["pos"] = position
 	queue_redraw()
 
 
@@ -723,8 +726,8 @@ func _draw() -> void:
 			draw_circle(roaming_center, CELL * 0.25, Color("#382b50"))
 			draw_circle(roaming_center + Vector2(-5, -2), 2.5, Color("#ffeca8"))
 			draw_circle(roaming_center + Vector2(5, -2), 2.5, Color("#ffeca8"))
-	if shot_active:
-		var projectile := VIEW_ORIGIN + shot_pos * CELL - Vector2(camera_x, 0)
+	for shot in shots:
+		var projectile := VIEW_ORIGIN + Vector2(shot.pos) * CELL - Vector2(camera_x, 0)
 		if viewport.has_point(projectile):
 			draw_circle(projectile, CELL * 0.10, Color("#fff6e7"))
 

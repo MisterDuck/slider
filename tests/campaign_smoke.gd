@@ -75,7 +75,7 @@ func _run() -> void:
 	game.player_pos = game.enemy_pos - Vector2(0.8, 0.0)
 	game.facing = Vector2.RIGHT
 	game._unhandled_input(_key(KEY_SPACE))
-	if not game.shot_active:
+	if game.shots.is_empty():
 		_fail("Space must fire in active campaign gameplay instead of confirming a menu.")
 		return
 	game._tick_projectile(0.12)
