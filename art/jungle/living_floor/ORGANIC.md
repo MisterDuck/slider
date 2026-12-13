@@ -14,3 +14,7 @@ The user requested removal of brown dirt, softer transitions between floor mater
 The preview is a JavaScript reproduction of the renderer math using the committed pixel source, not an engine screenshot. Static checks tested edge/center alpha behavior across 408 world cells and confirmed all four non-dirt material selections, with zero failures.
 
 After importing in Godot, run tests/jungle_organic_floor_smoke.gd and previous smoke tests. Check isolated painted tiles, horizontal/vertical joins, 2×2 areas, an unfinished hole surrounded by restored tiles, victory, retry and horizontal scrolling. Verify material boundaries and performance in the actual game. No Godot runtime available here; tests are added but not executed.
+
+
+## Material variety follow-up
+The in-game screenshot showed noticeably repeated root and stone compositions. The varied patch layout replaces the short repeating material sequence with deterministic world-anchor selections and offsets within the existing mirrored artwork. Both dormant and restored states use the same material, variant and offsets, so restoration identity and world-space blending remain intact. Patch layouts are cached; no new per-frame sampling or new assets. Set USE_VARIED_PATCH_LAYOUT false in organic_renderer.gd to compare the original layout. Added deterministic selection, valid source bounds and variation regression checks. Godot tests and visual review remain pending.

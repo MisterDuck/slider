@@ -81,6 +81,24 @@ func _run() -> void:
 	if seen.size() != 4 or Art.mirrored_pixel(95) != Art.mirrored_pixel(96) or Art.mirrored_pixel(191) != Art.mirrored_pixel(192):
 		_fail("Expected four materials and mirrored texture continuity.")
 		return
+	# Sample phases vary by patch, stay within atlas bounds, and never select dirt.
+	var layouts := {}
+	var phases := {}
+	for y in range(-3, 5):
+		for x in range(-3, 13):
+			var anchor := Vector2i(x, y)
+			var layout := Art.patch_layout(anchor)
+			if layout.x not in Art.MATERIAL_COLUMNS or layout.y < 0 or layout.y > 1 or layout.z < 0 or layout.z >= Art.PATCH * 2 or layout.w < 0 or layout.w >= Art.PATCH * 2:
+				_fail("Patch layout must sample valid non-dirt source artwork.")
+				return
+			if layout != Art.patch_layout(anchor):
+				_fail("Patch layout must be deterministic.")
+				return
+			layouts[layout] = true
+			phases[Vector2i(layout.z, layout.w)] = true
+	if Art.USE_VARIED_PATCH_LAYOUT and (layouts.size() < 100 or phases.size() < 100):
+		_fail("Material sampling phases should break short repeating patterns.")
+		return
 	var renderer := Art.new()
 	var base := renderer._base_for(center)
 	var image: Image = base["gray"].get_image()

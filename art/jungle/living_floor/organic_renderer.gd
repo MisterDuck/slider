@@ -8,6 +8,7 @@ const DIRS: Array[Vector2i] = [
 	Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]
 const NATIVE := 32
 const PATCH := 96
+const USE_VARIED_PATCH_LAYOUT := true # false restores the original repeating material field
 const JOIN_STEPS := 3
 const CACHE_LIMIT := 1536
 # Maximum margin = 3.7 + 1.1 + 0.9, plus 0.65 for antialiasing.
@@ -17,10 +18,32 @@ const MASK_BORDER := 7
 var atlas_image: Image
 var base_cache: Dictionary = {}
 var edge_cache: Dictionary = {}
+var patch_layout_cache: Dictionary = {}
 
 
 static func material_column(anchor: Vector2i) -> int:
+	if USE_VARIED_PATCH_LAYOUT:
+		return MATERIAL_COLUMNS[V3.variant(anchor + Vector2i(19, 37), 1009) % MATERIAL_COLUMNS.size()]
 	return MATERIAL_COLUMNS[posmod(anchor.x + anchor.y * 2, MATERIAL_COLUMNS.size())]
+
+
+# Each broad material patch samples a different phase of the same original
+# artwork. The phase is identical in both states and independent of camera,
+# restoration order and gameplay RNG. Interpolation still crosses tile seams.
+static func patch_layout(anchor: Vector2i) -> Vector4i:
+	if not USE_VARIED_PATCH_LAYOUT:
+		return Vector4i(material_column(anchor), V3.variant(anchor, 2), 0, 0)
+	return Vector4i(
+		material_column(anchor),
+		V3.variant(anchor + Vector2i(-53, 11), 1013) % 2,
+		V3.variant(anchor + Vector2i(71, -29), 1019) % (PATCH * 2),
+		V3.variant(anchor + Vector2i(-17, 83), 1021) % (PATCH * 2))
+
+
+func _patch_layout_for(anchor: Vector2i) -> Vector4i:
+	if not patch_layout_cache.has(anchor):
+		patch_layout_cache[anchor] = patch_layout(anchor)
+	return patch_layout_cache[anchor]
 
 
 static func mirrored_pixel(value: int) -> int:
@@ -105,10 +128,9 @@ static func mask_alpha(cell: Vector2i, pixel: Vector2i, key: int) -> float:
 
 
 func _material_pixel(anchor: Vector2i, p: Vector2i, live: bool) -> Color:
-	var column := material_column(anchor)
-	var variant := V3.variant(anchor, 2)
-	var sx := column * PATCH + mirrored_pixel(p.x)
-	var sy := variant * PATCH + mirrored_pixel(p.y) + (192 if live else 0)
+	var layout := _patch_layout_for(anchor)
+	var sx := layout.x * PATCH + mirrored_pixel(p.x + layout.z)
+	var sy := layout.y * PATCH + mirrored_pixel(p.y + layout.w) + (192 if live else 0)
 	return atlas_image.get_pixel(sx, sy)
 
 
@@ -120,6 +142,7 @@ func _base_for(cell: Vector2i) -> Dictionary:
 	if base_cache.size() >= CACHE_LIMIT:
 		base_cache.clear()
 		edge_cache.clear()
+		patch_layout_cache.clear()
 	var gray := Image.create(NATIVE, NATIVE, false, Image.FORMAT_RGBA8)
 	var living := Image.create(NATIVE, NATIVE, false, Image.FORMAT_RGBA8)
 	for y in range(NATIVE):
