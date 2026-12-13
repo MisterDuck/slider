@@ -4,7 +4,7 @@
 **Approved core theme:** a mysterious force has stolen the world's colors. A magical green chameleon restores them, one tile at a time. Enemies try to stop him, not undo his work. Every eligible square becomes painted as the chameleon moves. Completion means no unpainted squares remain; the timer is the arcade challenge. A story villain or explanation for the timer is intentionally not locked. Game name and mascot name are TBD.
 
 ### Confirmed by discussion
-- **Natural color restoration with paint splash (decision 2):** unpainted terrain retains its original recognizable texture, shape, and material in a desaturated palette. Traversing an eligible tile reveals its natural vibrant colors, accompanied by a brief blocky rainbow paint-splash effect. Do not replace stone with grass, add new terrain, or change collision as a consequence of painting. Keep the before/after silhouette and material consistent; add a subtle redundant visual cue for state readability without changing terrain identity. The splash is temporary and never obscures the player or hazards. Decorative elements may use matching desaturated/restored palettes when associated with paintable tiles; nonpaintable obstacles are not objectives.
+- **Gradual natural color restoration, without a splash (decision 2, revised):** unpainted terrain retains its original recognizable texture, shape, and material in a desaturated palette. When an eligible tile is successfully crossed, its existing pixels gradually regain their natural vibrant colors. Fade from the desaturated palette to the restored palette over a short interval, even after the player moves away. No splash, particles, paint trail, or flash accompanies tile restoration. Do not replace stone with grass, add new terrain, or change collision as a consequence of painting. Keep the before/after silhouette and material consistent; add a subtle redundant visual cue for state readability without changing terrain identity. The transition is visual only: the tile counts as restored immediately when the existing overlap rule succeeds, and the fade completes independently of further movement. Multiple tiles may fade concurrently. The rainbow paint-splash-shaped crest remains a static mascot design feature; it is not a restoration effect. Decorative elements may use matching desaturated/restored palettes when associated with paintable tiles; nonpaintable obstacles are not objectives.
 - **Permanent painting within an attempt:** once a tile is painted, it stays painted until the level is reset/restarted. No enemy, hazard, or other mechanic can remove color from an already painted tile. Enemies may threaten or obstruct the player, subject to later enemy-design decisions. The remaining unpainted count never increases during an attempt.
 - Retro arcade / Game Gear-inspired 8-bit look, not modern detailed pixel art or smooth/vector character rendering.
 - Top-down camera; compact sprite, short body, curled tail.
@@ -26,11 +26,11 @@ Use native 16×16 tiles and sprite cells; one-pixel dark outline, flat palette, 
 | Patrol enemy | Ink blot | Purple blob with dark outline, contrasting eyes |
 | Score pickup | Pigment crystal | Golden diamond |
 | Time limit | Race to restore | HUD countdown; low-time cue later |
-| Level complete | Color restored | Brief celebratory pixel splash later |
+| Level complete | Color restored | Completion presentation TBD; no tile-restoration splash |
 | Possible future enemy | Color thief's minion | Pursues or obstructs the chameleon; never removes painted tiles |
 | Possible future hazard | Slippery wet paint / ice | Distinct icon and texture; behavior TBD |
 
-Painting is a visual response to the existing overlap rule, not a new paint trail mechanic. Paint splash is transient FX, not authoritative state. Recoloring or unpainting tiles is explicitly excluded from all modes. Generated levels remain on their certified ruleset until any new hazards or enemies can be verified.
+Painting is a visual response to the existing overlap rule, not a new paint trail mechanic. The gradual palette fade is visual only, not authoritative state. Initial fade duration to playtest: 0.4 seconds (proposed, not approved); use nearest-neighbor filtering and preserve the pixel grid. Pause freezes ongoing fades; restart clears them; on victory allow any remaining visual fades to finish without delaying the logical win. Recoloring or unpainting tiles is explicitly excluded from all modes. Generated levels remain on their certified ruleset until any new hazards or enemies can be verified.
 
 ## 3. World concepts (proposed)
 | World | Unpainted | Painted | Obstacles / decoration |
@@ -41,17 +41,17 @@ Painting is a visual response to the existing overlap rule, not a new paint trai
 | Volcano | Desaturated volcanic stone with veins | Same stone with naturally warm colors and vivid veins | Lava gaps, obsidian |
 | Haunted | Desaturated ornate stone | Same stone in gold/lavender | Tombstones, iron gates |
 | Cyber | Desaturated circuit panels | Same panels with vivid cyan circuitry | Server blocks |
-Each world can share the same gameplay IDs and have a separate tileset. Start with forest; other worlds are ideas, not committed content. Keep seeded layout and gameplay independent of skins. Existing forest draft PNG and mockup predate decision 2 and must be revised to matching before/after materials before integration.
+Each world can share the same gameplay IDs and have a separate tileset. Start with forest; other worlds are ideas, not committed content. Keep seeded layout and gameplay independent of skins. Existing forest draft PNG and mockup predate decision 2 and must be revised to matching before/after materials before integration. The old paint-splash atlas and splash shown in the mockup are superseded, retained for reference only and not to be integrated.
 
 ## 4. Asset milestones
-1. **Now / draft pack**: actual 16×16 PNG atlas for 8 directions × idle/walk A/walk B; forest tile atlas; one ink enemy, crystal, pellet; paint splash effect; editable pixel source; visual mockup; import instructions.
+1. **Now / draft pack**: actual 16×16 PNG atlas for 8 directions × idle/walk A/walk B; forest tile atlas; one ink enemy, crystal, pellet; legacy paint splash effect (superseded; reference only); editable pixel source; visual mockup; import instructions.
 2. **Mascot approval**: compare alternate eye shapes and leg silhouettes at native scale on gray, grass, pink and cyan backgrounds; tune crest size; ensure true north shows the back of the character and direction changes read immediately. Approve one version before polishing frames.
-3. **Forest vertical slice**: integrate textures into a separate visual renderer; preserve collision, scoring, camera and generator. Replace basic shapes, add a brief paint splash on newly painted cells (reduced-motion alternative). Check animation cadence while moving and stopped, clipping at scroll edges, tile alignment, UI readability.
+3. **Forest vertical slice**: integrate textures into a separate visual renderer; preserve collision, scoring, camera and generator. Replace basic shapes, add a gradual per-tile palette fade on newly restored cells (instant restoration as a reduced-motion option; no splash). Check animation cadence while moving and stopped, clipping at scroll edges, tile alignment, UI readability.
 4. **Polish**: additional tile variants, enemy animation, projectile hit, pickup sparkle, victory/hit states, pixel-font HUD, sound effects; test accessibility (shape/pattern vs color, reduced motion).
 5. **Additional worlds**: build one tileset at a time, reuse mascot and game mechanics, preview each against the same layout. Maintain asset inventory and rights/provenance.
 
 ## 5. Acceptance criteria for integration
-- Verify paired unpainted/restored tiles preserve material and major texture features, with clear state differentiation even without color. Splash must be transient, legible, and independent of simulation.
+- Verify paired unpainted/restored tiles preserve material and major texture features, with clear state differentiation even without color. Verify the tile fades gradually to its original palette without splash, particles, trail, or flash; the fade is independent of simulation, does not delay the remaining-tile count or victory, and cannot revert painted tiles.
 - All runtime atlas cells are exactly 16×16 RGBA and transparent where appropriate, integer aligned with no bleed.
 - Use nearest filtering, no mipmaps, no lossy compression. Test current 44 px graybox cell rendering and an optional 3× integer 48 px logical cell in a separate visual pass; don't silently change current camera geometry.
 - Player visual center matches existing player_pos. Preserve 0.68-cell logical footprint and 60% overlap rule; no sprite-based collisions. Generated maps use the same logic as before.
