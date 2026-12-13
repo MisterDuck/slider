@@ -1,5 +1,7 @@
 # Tropical Jungle — native pixel artwork, batch 1
 
+> Historical 16px preview. The current default is [32px jungle v2](v2/README.md), with a 64px visual grid. This pack is retained for comparison.
+
 **Status:** original draft artwork, not final visual approval. Integrated as a reversible visual-only preview in the current graybox. This pack is actual PNG pixel assets, not a generated concept sheet.
 
 ![Board preview (3x nearest-neighbor, not an engine screenshot)](preview/jungle_board.png)
