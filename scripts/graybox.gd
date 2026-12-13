@@ -8,6 +8,8 @@ const JungleArt = preload("res://art/jungle/jungle_renderer.gd")
 const JungleV2 = preload("res://art/jungle/v2/jungle_renderer.gd")
 const JungleV3 = preload("res://art/jungle/v3/jungle_renderer.gd")
 const JungleV4 = preload("res://art/jungle/v4/jungle_polish.gd")
+const JungleFloor = preload("res://art/jungle/floor_v5/connected_renderer.gd")
+const USE_CONNECTED_JUNGLE := true # floor, connected blockers and cross-edge scenery
 const USE_JUNGLE_V4 := true # backdrop, connected boundaries, pixel shadows and HUD
 const MascotV3 = preload("res://art/jungle/v3/chameleon_frames.tres")
 const USE_JUNGLE_V3 := true # compare distinct objects and longer boundary panels
@@ -714,12 +716,18 @@ func _draw() -> void:
 					if USE_JUNGLE_V3 and is_wall:
 						if USE_JUNGLE_V4 and JungleV3.is_boundary(rows, cell):
 							JungleV4.draw_boundary(self, rows, cell, tile_rect, viewport, tile_fade)
+						elif USE_CONNECTED_JUNGLE and not JungleV3.is_boundary(rows, cell):
+							JungleFloor.draw_blocker(self, rows, cell, tile_rect, viewport, tile_fade)
 						else:
 							JungleV3.draw_wall(self, rows, cell, tile_rect, viewport, tile_fade)
+					elif USE_CONNECTED_JUNGLE and not is_wall:
+						JungleFloor.draw_floor(self, rows, cell, tile_rect, viewport, tile_fade)
 					else:
 						JungleV2.draw_base(self, cell, tile_rect, viewport, is_wall, tile_fade)
 				else:
 					JungleArt.draw_cell(self, cell, tile_rect, viewport, is_wall, tile_fade)
+				if USE_JUNGLE_V2 and USE_JUNGLE_V3 and USE_CONNECTED_JUNGLE:
+					JungleFloor.draw_edges(self, rows, cell, tile_rect, viewport, tile_fade)
 				# Preserve the existing immediate, non-color restoration marker.
 				if not is_wall and clean_cells.has(cell):
 					var mark := Rect2(tile_rect.position + Vector2(CELL - 12, CELL - 10), Vector2(6, 4))
