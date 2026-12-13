@@ -1,7 +1,7 @@
-# Tile-cleaning PC game (working title: Slider PC)
+# Untitled tile-cleaning game
 
-A planned controller-first PC game inspired by the 1991 Game Gear release titled **Slider** in Europe/US and **Skweek** in Japan, based on Loriciel's earlier game ([Game Gear catalog](https://www.smspower.org/Games/Slider-GG)). The repository currently contains a development plan; implementation has not started. The working title and repository name do not imply permission to use the original branding in a release.
+A planned original, controller-first PC game inspired by the tile-cleaning premise of the 1991 Game Gear title *Slider/Skweek*. It will use a new name, original levels, characters, art, and music. Alongside a handcrafted campaign, it will have a seeded random-level mode with verified winnable maps. The repository currently contains a development plan; implementation has not started. The repository's existing `slider` name is historical project shorthand, not release branding.
 
 Read [the development plan](docs/PLAN.md) for the gameplay specification, research checklist, input design, architecture, milestones, testing, and release criteria.
 
-The original game's name, characters, maps, music, and artwork may be protected. The plan calls for original assets and levels by default, with a rights decision before any faithful commercial or public release.
+See the plan for how generated levels are validated, how controller support works, and which features are scheduled for the first release.
