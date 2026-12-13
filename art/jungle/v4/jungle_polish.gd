@@ -119,7 +119,7 @@ static func draw_heart(canvas: CanvasItem, origin: Vector2) -> void:
 				canvas.draw_rect(Rect2(origin + Vector2(x * 3, y * 3), Vector2(3, 3)), Color("#eb7978"))
 
 
-static func draw_hud(canvas: CanvasItem, preset: int, level: int, level_count: int, seed: int, remaining: float, lives: int, tiles_left: int) -> void:
+static func draw_hud(canvas: CanvasItem, preset: int, level: int, level_count: int, seed: int, remaining: float, lives: int, tiles_left: int, weapon: String = "basic", weapon_left: float = 0.0) -> void:
 	var ink := Color("#f2efd7")
 	var muted := Color("#a9bd92")
 	var accent := Color("#b8dd70")
@@ -144,8 +144,25 @@ static func draw_hud(canvas: CanvasItem, preset: int, level: int, level_count: i
 	pixel_text(canvas, "TILES LEFT", Vector2(148, 873), 2, muted)
 	pixel_text(canvas, str(tiles_left), Vector2(282, 873), 2, accent)
 	if preset < 0:
-		canvas.draw_rect(Rect2(496, 868, 24, 24), Color("#355346"))
-		# Pixel color-pellet icon. No labels or countdowns.
+		draw_weapon_icon(canvas, weapon, weapon_left)
+
+
+static func draw_weapon_icon(canvas: CanvasItem, weapon: String, weapon_left: float) -> void:
+	canvas.draw_rect(Rect2(496, 868, 24, 24), Color("#355346"))
+	if weapon != "basic" and weapon_left <= 3.0 and int(ceil(weapon_left * 6.0)) % 2 == 0:
+		return
+	var rules = preload("res://scripts/weapon_rules.gd")
+	var ink: Color = rules.color_for(weapon)
+	var center := Vector2(508, 880)
+	if weapon == "bouncing":
+		canvas.draw_line(center + Vector2(-8, 5), center + Vector2(-2, -6), ink, 3)
+		canvas.draw_line(center + Vector2(-2, -6), center + Vector2(7, 3), ink, 3)
+		canvas.draw_rect(Rect2(center + Vector2(5, 1), Vector2(4, 4)), Color("#fff1b2"))
+	elif weapon == "basic":
 		canvas.draw_rect(Rect2(504, 874, 8, 12), Color("#f3c65c"))
 		canvas.draw_rect(Rect2(502, 876, 12, 8), Color("#f3c65c"))
 		canvas.draw_rect(Rect2(504, 876, 4, 4), Color("#fff1b2"))
+	else:
+		for direction in rules.volley(weapon, Vector2.UP):
+			canvas.draw_line(center, center + direction * 8, ink, 3)
+		canvas.draw_rect(Rect2(center - Vector2(2, 2), Vector2(4, 4)), Color("#fff1b2"))

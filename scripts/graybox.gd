@@ -4,6 +4,8 @@ extends Node2D
 const Generator = preload("res://scripts/level_generator.gd")
 const Rules = preload("res://scripts/tile_rules.gd")
 const EnemySystem = preload("res://scripts/enemy_system.gd")
+const Weapons = preload("res://scripts/weapon_rules.gd")
+const ENABLE_DEBUG_WEAPON_KEYS := true # editor/debug builds only; remove once pickups are testable
 const ChameleonFrames = preload("res://art/chameleon/sprites/chameleon_frames.tres")
 const JungleArt = preload("res://art/jungle/jungle_renderer.gd")
 const JungleV2 = preload("res://art/jungle/v2/jungle_renderer.gd")
@@ -96,6 +98,8 @@ var portal_definitions: Array = []
 var level_enemy_cap := EnemySystem.DEFAULT_CAP
 var shots: Array[Dictionary] = []
 var shot_cooldown := 0.0
+var active_weapon := "basic"
+var weapon_remaining := 0.0
 var player := Vector2i(1, 1)
 var player_pos := Vector2(1.5, 1.5)
 var facing := Vector2.RIGHT
@@ -202,6 +206,7 @@ func _reset_board() -> void:
 	enemy_system.reset(rows, enemy_definitions, portal_definitions, level_enemy_cap)
 	shots.clear()
 	shot_cooldown = 0.0
+	_equip_weapon("basic")
 	# The spawn cell is initially clean; subsequent visits never count twice.
 	_paint_overlap(false)
 	_prepare_jungle_cache()
@@ -250,6 +255,7 @@ func _paint_overlap(animate_fade: bool = true) -> void:
 		phase = Phase.WON
 		enemy_system.clear()
 		shots.clear()
+		_equip_weapon("basic")
 
 
 func _process(delta: float) -> void:
@@ -291,6 +297,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if phase == Phase.CODE_ENTRY:
 		_code_input(event)
 		return
+	# Explicit debug-only seam, never available on certified generated maps.
+	if ENABLE_DEBUG_WEAPON_KEYS and OS.is_debug_build() and phase == Phase.PLAYING and preset < 0 and event is InputEventKey and event.pressed:
+		var debug_index := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5].find(event.physical_keycode)
+		if debug_index >= 0:
+			_equip_weapon(Weapons.KINDS[debug_index])
+			get_viewport().set_input_as_handled()
+			return
 	if phase == Phase.PLAYING and event.is_action_pressed("fire"):
 		_fire()
 		get_viewport().set_input_as_handled()
@@ -537,6 +550,7 @@ func _physics_process(delta: float) -> void:
 		_update_hud()
 		return
 	shot_cooldown = maxf(0.0, shot_cooldown - delta)
+	_tick_weapon(delta)
 	_tick_projectile(delta)
 	# Existing enemy projectiles move before new volleys are emitted.
 	if enemy_system.tick_projectiles(rows, delta, player_pos, _enemy_view()):
@@ -598,10 +612,29 @@ func _collect_pickup() -> void:
 		queue_redraw()
 
 
+func _equip_weapon(kind: String) -> bool:
+	if kind not in Weapons.KINDS:
+		return false
+	active_weapon = kind
+	weapon_remaining = 0.0 if kind == "basic" else Weapons.DURATION
+	# Switching/refreshing never resets the shared firing cooldown.
+	queue_redraw()
+	return true
+
+
+func _tick_weapon(delta: float) -> void:
+	if phase != Phase.PLAYING or active_weapon == "basic":
+		return
+	weapon_remaining = maxf(0.0, weapon_remaining - delta)
+	if weapon_remaining <= 0.0:
+		_equip_weapon("basic")
+
+
 func _fire() -> void:
 	if preset >= 0 or phase != Phase.PLAYING or shot_cooldown > 0.0:
 		return
-	shots.append({"pos": player_pos, "dir": facing.normalized()})
+	for direction in Weapons.volley(active_weapon, facing):
+		shots.append({"pos": player_pos, "dir": direction, "kind": active_weapon, "bounces": 0})
 	shot_cooldown = SHOT_COOLDOWN
 	queue_redraw()
 
@@ -625,10 +658,23 @@ func _tick_projectile(delta: float) -> void:
 			if candidate.x < visible_left or candidate.x >= visible_right or candidate.y < 0.0 or candidate.y >= VIEW_CELLS:
 				spent = true
 				break
-			var cell := Vector2i(floori(candidate.x), floori(candidate.y))
-			if cell.y < 0 or cell.y >= rows.size() or cell.x < 0 or cell.x >= rows[cell.y].length() or rows[cell.y][cell.x] == "#":
-				spent = true
-				break
+			var impact := Weapons.wall_impact(rows, position, candidate)
+			if not impact.is_empty():
+				if shot.get("kind", "basic") != "bouncing" or impact.boundary or int(shot.get("bounces", 0)) >= Weapons.MAX_BOUNCES:
+					spent = true
+					break
+				# Advance to the contact, stay just inside the open cell, and
+				# use the remaining travel distance in the reflected direction.
+				var traveled := step_size * float(impact.fraction)
+				position += direction * maxf(0.0, traveled - 0.0001)
+				distance -= maxf(0.0001, traveled)
+				if impact.flip_x:
+					direction.x = -direction.x
+				if impact.flip_y:
+					direction.y = -direction.y
+				shot.bounces = int(shot.get("bounces", 0)) + 1
+				shot.dir = direction
+				continue
 			position = candidate
 			if enemy_system.hit_at(position, visible_left, visible_right, VIEW_CELLS) > 0:
 				spent = true
@@ -844,7 +890,7 @@ func _draw() -> void:
 	for shot in shots:
 		var projectile := VIEW_ORIGIN + Vector2(shot.pos) * CELL - Vector2(camera_x, 0)
 		if viewport.has_point(projectile):
-			draw_circle(projectile, CELL * 0.10, Color("#fff6e7"))
+			draw_circle(projectile, CELL * 0.10, Weapons.color_for(shot.get("kind", "basic")))
 
 	if USE_SPLIT_HUD and phase == Phase.PLAYING:
 		_draw_split_hud()
@@ -852,7 +898,7 @@ func _draw() -> void:
 
 func _draw_split_hud() -> void:
 	if USE_JUNGLE_V4:
-		JungleV4.draw_hud(self, preset, campaign_level + 1, LEVELS.size(), seed, remaining, lives, dirty_count)
+		JungleV4.draw_hud(self, preset, campaign_level + 1, LEVELS.size(), seed, remaining, lives, dirty_count, active_weapon, weapon_remaining)
 		return
 	var font := ThemeDB.fallback_font
 	var ink := Color("#e7ead6")
@@ -877,15 +923,12 @@ func _draw_split_hud() -> void:
 	draw_string(font, Vector2(750, 35), "LIVES", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, muted)
 	_draw_heart(Vector2(750, 48))
 	draw_string(font, Vector2(782, 65), "× %d" % lives, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, ink)
-	# Only the basic weapon exists in the current campaign prototype.
-	# No fake effect icons or duration counters for unimplemented systems.
+	# Icon-only weapon indicator; no persistent effect countdown.
 	draw_rect(Rect2(128, 866, 768, 28), Color("#172d28"))
 	draw_string(font, Vector2(144, 887), "TILES LEFT", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, muted)
 	draw_string(font, Vector2(250, 888), str(dirty_count), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, accent)
 	if preset < 0:
-		draw_rect(Rect2(496, 868, 24, 24), Color("#355346"))
-		draw_circle(Vector2(508, 880), 6.0, Color("#f5d56b"))
-		draw_rect(Rect2(506, 876, 3, 3), Color("#fff2b1"))
+		JungleV4.draw_weapon_icon(self, active_weapon, weapon_remaining)
 
 
 func _draw_heart(origin: Vector2) -> void:
