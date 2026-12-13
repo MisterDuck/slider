@@ -109,7 +109,77 @@ func _run() -> void:
 	if system.enemies.size() != 1 or system.enemies[0].kind != "wisp":
 		_fail("Portal must use its configured positive-weight enemy pool.")
 		return
-	print("PASS: puff, stalker pathfinding, crawler patrol, wisp walls, portal pools/cap, overlap hits")
+	var arena: Array[String] = ["##############", "#............#", "#............#", "#............#", "#............#", "#............#", "##############"]
+	var view := Rect2(0, 0, 14, 7)
+	var prey := Vector2(10.5, 2.5)
+	system.reset(arena, [{"kind": "charger", "pos": Vector2(2.5, 2.5)}], [])
+	var charger: Dictionary = system.enemies[0]
+	system.tick_enemies(arena, 0.25, prey, view)
+	if charger.state != "warning" or charger.pos != Vector2(2.5, 2.5):
+		_fail("Charger must stop for its warning.")
+		return
+	system.tick_enemies(arena, 0.25, Vector2(10.5, 4.5), view)
+	if charger.state != "charge":
+		_fail("Charger must charge after half a second.")
+		return
+	system.tick_enemies(arena, 0.5, Vector2(10.5, 4.5), view)
+	if Vector2(charger.pos).distance_to(Vector2(6.0, 2.5)) > 0.001:
+		_fail("Charge must lock direction and move at 7 tiles/sec.")
+		return
+	system.tick_enemies(arena, 0.5, prey, view)
+	if charger.state != "recovery":
+		_fail("Charge must end after one second.")
+		return
+	var stopped: Vector2 = charger.pos
+	system.tick_enemies(arena, 1.0, prey, view)
+	if charger.state != "roam" or charger.pos != stopped or absf(float(charger.cooldown) - 3.0) > 0.001:
+		_fail("Charger must recover for one second and get a three-second cooldown.")
+		return
+	system.reset(obstacle, [{"kind": "charger", "pos": Vector2(2.5, 2.5)}], [])
+	if system._attack_heading(obstacle, system.enemies[0], target, view) != Vector2.ZERO:
+		_fail("Charger must not initiate through walls.")
+		return
+	system.reset(arena, [{"kind": "charger", "pos": Vector2(2.5, 2.5)}], [])
+	if system._attack_heading(arena, system.enemies[0], prey, Rect2(5, 0, 9, 7)) != Vector2.ZERO:
+		_fail("Offscreen enemy must not start an attack.")
+		return
+	charger = system.enemies[0]
+	charger.pos = Vector2(11.5, 2.5)
+	charger.state = "charge"
+	charger.state_left = 1.0
+	charger.aim = Vector2.RIGHT
+	system.tick_enemies(arena, 0.5, prey, view)
+	if charger.state != "recovery" or not Rules.can_occupy(arena, charger.pos):
+		_fail("Charge must stop at walls without tunneling.")
+		return
+	system.reset(arena, [{"kind": "spitter", "pos": Vector2(2.5, 2.5)}], [])
+	var spitter: Dictionary = system.enemies[0]
+	spitter.cooldown = 0.0
+	var spit_target := Vector2(6.5, 2.5)
+	system.tick_enemies(arena, 0.5, spit_target, view)
+	if system.projectiles.size() != 1 or spitter.pos != Vector2(2.5, 2.5) or Vector2(system.projectiles[0].dir).distance_to(Vector2.RIGHT) > 0.001:
+		_fail("Spitter must stop, warn and fire along the locked heading.")
+		return
+	if system.tick_projectiles(arena, 0.4, spit_target, view) or Vector2(system.projectiles[0].pos).distance_to(Vector2(4.5, 2.5)) > 0.001:
+		_fail("Hostile projectile must travel at 5 tiles/sec.")
+		return
+	if not system.tick_projectiles(arena, 0.4, spit_target, view) or not system.projectiles.is_empty():
+		_fail("Hostile shot must hit player and disappear.")
+		return
+	system.projectiles.append({"pos": Vector2(3.5, 2.5), "dir": Vector2.RIGHT})
+	if system.tick_projectiles(obstacle, 1.0, target, view) or not system.projectiles.is_empty():
+		_fail("Hostile projectile must stop at walls.")
+		return
+	system.projectiles.append({"pos": Vector2(3.5, 2.5), "dir": Vector2.RIGHT})
+	if system.tick_projectiles(arena, 1.0, prey, Rect2(5, 0, 9, 7)) or not system.projectiles.is_empty():
+		_fail("Offscreen hostile projectile must be removed.")
+		return
+	system.projectiles.append({"pos": Vector2(2.5, 2.5), "dir": Vector2.RIGHT})
+	system.reset(arena, [], [])
+	if not system.projectiles.is_empty():
+		_fail("Reset must clear hostile projectiles.")
+		return
+	print("PASS: six enemy behaviors, attack timing, wall and viewport collision, portal pools/cap, overlap hits")
 	quit(0)
 
 

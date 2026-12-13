@@ -62,11 +62,15 @@ const LEVELS := [
 	{"width": 32, "walls": [Vector3i(16, 2, 4), Vector3i(22, 5, 5), Vector3i(17, 8, 3)],
 		"time": 240.0, "time_pickup": Vector2i(28, 4),
 		"enemies": [{"kind": "crawler", "pos": Vector2(19.5, 7.5), "waypoints": [Vector2(26.5, 7.5)]}], "portals": [{"cell": Vector2i(22, 9), "pool": {"wisp": 1.0}}]},
+	# Temporary combat fixture, not a final authored campaign level.
+	{"width": 24, "walls": [Vector3i(17, 3, 3), Vector3i(18, 7, 2)], "time": 150.0,
+		"enemies": [{"kind": "charger", "pos": Vector2(7.5, 1.5)}, {"kind": "spitter", "pos": Vector2(3.5, 4.5)}],
+		"portals": [{"cell": Vector2i(9, 9), "pool": {"charger": 1.0, "spitter": 1.0}}], "enemy_cap": 5},
 ]
 const MENU := ["Handcrafted campaign", "Enter level code", "Generated: small", "Generated: medium", "Generated: large", "Play a seed"]
 const KEYPAD := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "DEL", "0", "PLAY"]
 const CODE_ALPHABET := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-const LEVEL_CODES := ["", "G7KM", "R5TD"] # Each code starts a fresh run at its indexed level.
+const LEVEL_CODES := ["", "G7KM", "R5TD", "C4SP"] # Each code starts a fresh run at its indexed level.
 enum Phase { TITLE, PLAYING, PAUSED, WON, LOST, SEED_ENTRY, HIT, GAME_OVER, CODE_ENTRY }
 
 var phase: Phase = Phase.TITLE
@@ -534,6 +538,11 @@ func _physics_process(delta: float) -> void:
 		return
 	shot_cooldown = maxf(0.0, shot_cooldown - delta)
 	_tick_projectile(delta)
+	# Existing enemy projectiles move before new volleys are emitted.
+	if enemy_system.tick_projectiles(rows, delta, player_pos, _enemy_view()):
+		_lose_life()
+		_update_hud()
+		return
 	_tick_enemy(delta)
 	_tick_spawner(delta)
 	_check_contact()
@@ -632,10 +641,14 @@ func _tick_projectile(delta: float) -> void:
 	queue_redraw()
 
 
+func _enemy_view() -> Rect2:
+	return Rect2(_camera_x() / CELL, 0, VIEW_CELLS, VIEW_CELLS)
+
+
 func _tick_enemy(delta: float) -> void:
 	if phase != Phase.PLAYING:
 		return
-	enemy_system.tick_enemies(rows, delta, player_pos)
+	enemy_system.tick_enemies(rows, delta, player_pos, _enemy_view())
 	queue_redraw()
 
 
@@ -804,10 +817,30 @@ func _draw() -> void:
 				"wisp":
 					draw_circle(foe_center, CELL * 0.26, Color("#8c71d4"))
 					draw_arc(foe_center, CELL * 0.29, 0.0, TAU, 16, Color("#dac8ff"), 2.0)
+				"charger":
+					var ink := Color("#803553")
+					if enemy.state == "warning" and int(float(enemy.state_left) * 20.0) % 2 == 0:
+						ink = Color("#ffcc86")
+					elif enemy.state == "recovery":
+						ink = Color("#544457")
+					var heading: Vector2 = enemy.aim if enemy.state != "roam" else enemy.dir
+					var side := heading.orthogonal()
+					draw_colored_polygon(PackedVector2Array([foe_center + heading * 20, foe_center - heading * 12 + side * 14, foe_center - heading * 6, foe_center - heading * 12 - side * 14]), ink)
+				"spitter":
+					var ink := Color("#74409b")
+					if enemy.state == "warning":
+						ink = Color("#d398ee")
+					draw_rect(Rect2(foe_center - Vector2(15, 14), Vector2(30, 28)), ink)
+					draw_circle(foe_center + Vector2(enemy.aim) * 12, 5, Color("#e9ccff"))
 				_:
 					draw_circle(foe_center, CELL * 0.25, Color("#382b50"))
 			draw_circle(foe_center + Vector2(-5, -2), 2.5, Color("#ffeca8"))
 			draw_circle(foe_center + Vector2(5, -2), 2.5, Color("#ffeca8"))
+	for shot in enemy_system.projectiles:
+		var hostile := VIEW_ORIGIN + Vector2(shot.pos) * CELL - Vector2(camera_x, 0)
+		if viewport.has_point(hostile):
+			draw_circle(hostile, CELL * 0.12, Color("#9e50d3"))
+			draw_circle(hostile, CELL * 0.055, Color("#f5dcff"))
 	for shot in shots:
 		var projectile := VIEW_ORIGIN + Vector2(shot.pos) * CELL - Vector2(camera_x, 0)
 		if viewport.has_point(projectile):

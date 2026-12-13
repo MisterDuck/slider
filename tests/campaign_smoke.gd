@@ -40,7 +40,7 @@ func _run() -> void:
 	if game.enemy_system.enemies.size() != 1 or game.enemy_system.enemies[0].pos != initial_enemy or game.enemy_system.portals[0].remaining != 15.0:
 		_fail("Retry must restore level one's initial enemy and portal state.")
 		return
-	for level_index in 3:
+	for level_index in game.LEVELS.size():
 		game._load_campaign(level_index)
 		game.phase = 1 # PLAYING
 		if game.preset != -1 or game.level_time <= 0.0:
@@ -219,7 +219,22 @@ func _run() -> void:
 	if game.phase != 7 or game.lives != 0:
 		_fail("Final timeout must end the run.")
 		return
-	print("PASS: campaign objectives, progression, contact/timeout, pause, uncapped clock and spawner fixtures")
+	game._load_campaign(3)
+	game.phase = 1
+	if game.enemy_system.enemies.size() != 2 or game.enemy_system.enemies[0].kind != "charger" or game.enemy_system.enemies[1].kind != "spitter":
+		_fail("Fourth combat fixture must contain both new enemy types.")
+		return
+	game.enemy_system.projectiles.append({"pos": game.player_pos, "dir": Vector2.RIGHT})
+	game.lives = 3
+	game._physics_process(0.01)
+	if game.lives != 2 or game.phase != 6:
+		_fail("Hostile projectile must cost exactly one life.")
+		return
+	game._unhandled_input(_key(KEY_ENTER))
+	if not game.enemy_system.projectiles.is_empty() or game.enemy_system.enemies.size() != 2 or game.lives != 2:
+		_fail("Retry must clear hostile projectiles and restore enemies.")
+		return
+	print("PASS: campaign objectives, progression, contact/timeout, pause, uncapped clock and enemy fixtures")
 	quit(0)
 
 

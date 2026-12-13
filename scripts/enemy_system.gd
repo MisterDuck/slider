@@ -5,7 +5,19 @@ const PUFF_SPEED := 1.5
 const STALKER_SPEED := 3.0
 const CRAWLER_SPEED := 2.5
 const WISP_SPEED := 1.75
-const KINDS := ["puff", "stalker", "crawler", "wisp"]
+const CHARGER_SPEED := 2.0
+const CHARGE_SPEED := 7.0
+const CHARGE_DURATION := 1.0
+const CHARGE_RECOVERY := 1.0
+const CHARGE_COOLDOWN := 3.0
+const CHARGE_ALIGNMENT := 0.25 # provisional perpendicular tolerance, tiles
+const SPITTER_SPEED := 1.5
+const SPIT_INTERVAL := 3.0
+const SPIT_RANGE := 6.0
+const SPIT_SPEED := 5.0
+const SPIT_HIT_RADIUS := 0.42
+const ATTACK_WARNING := 0.5
+const KINDS := ["puff", "stalker", "crawler", "wisp", "charger", "spitter"]
 const DEFAULT_CAP := 10
 const DEFAULT_INTERVAL := 15.0
 const WARNING_SECONDS := 0.5
@@ -15,6 +27,8 @@ const DIRECTIONS := [Vector2.RIGHT, Vector2(1, 1), Vector2.DOWN, Vector2(-1, 1),
 
 var enemies: Array[Dictionary] = []
 var portals: Array[Dictionary] = []
+var projectiles: Array[Dictionary] = []
+var charge_contact := false
 var cap := DEFAULT_CAP
 var rng := RandomNumberGenerator.new()
 var navigation := AStarGrid2D.new()
@@ -29,6 +43,8 @@ func _init() -> void:
 func clear() -> void:
 	enemies.clear()
 	portals.clear()
+	projectiles.clear()
+	charge_contact = false
 	navigation_rows.clear()
 	next_steps.clear()
 
@@ -85,6 +101,13 @@ func spawn_enemy(rows: Array[String], definition: Dictionary) -> bool:
 	match kind:
 		"puff":
 			enemy.turn_in = 0.0
+			_turn(rows, enemy)
+		"charger", "spitter":
+			enemy.turn_in = 0.0
+			enemy.state = "roam"
+			enemy.state_left = 0.0
+			enemy.cooldown = 0.0 if kind == "charger" else SPIT_INTERVAL - ATTACK_WARNING
+			enemy.aim = Vector2.ZERO
 			_turn(rows, enemy)
 		"stalker":
 			enemy.waypoint = pos
@@ -236,7 +259,132 @@ func _tick_wisp(rows: Array[String], enemy: Dictionary, delta: float, player_pos
 	enemy.pos = pos.move_toward(target, WISP_SPEED * maxf(0.0, delta))
 
 
-func tick_enemies(rows: Array[String], delta: float, player_pos: Vector2 = Vector2(1.5, 1.5)) -> void:
+static func _open_point(rows: Array[String], pos: Vector2) -> bool:
+	var cell := _cell(pos)
+	return cell.y >= 0 and cell.y < rows.size() and cell.x >= 0 and cell.x < rows[cell.y].length() and rows[cell.y][cell.x] != "#"
+
+
+static func _line_clear(rows: Array[String], a: Vector2, b: Vector2, footprint: bool = false) -> bool:
+	var steps := maxi(1, ceili(a.distance_to(b) / (Rules.MAX_SWEEP * 0.5)))
+	for i in range(steps + 1):
+		var p := a.lerp(b, float(i) / steps)
+		if footprint:
+			if not Rules.can_occupy(rows, p):
+				return false
+		elif not _open_point(rows, p):
+			return false
+	return true
+
+
+static func _nearest_heading(offset: Vector2) -> Vector2:
+	return Vector2.from_angle(roundf(offset.angle() / (PI / 4.0)) * PI / 4.0)
+
+
+func _attack_heading(rows: Array[String], enemy: Dictionary, target: Vector2, view: Rect2) -> Vector2:
+	var pos: Vector2 = enemy.pos
+	var offset := target - pos
+	if not view.has_point(pos) or not view.has_point(target) or offset.length() <= 0.00001:
+		return Vector2.ZERO
+	var heading := _nearest_heading(offset)
+	if enemy.kind == "charger":
+		if absf(offset.cross(heading)) > CHARGE_ALIGNMENT or not _line_clear(rows, pos, target, true):
+			return Vector2.ZERO
+	elif offset.length() > SPIT_RANGE or not _line_clear(rows, pos, target):
+		return Vector2.ZERO
+	return heading
+
+
+func _tick_attacker(rows: Array[String], enemy: Dictionary, delta: float, player_pos: Vector2, view: Rect2) -> void:
+	var left := maxf(0.0, delta)
+	while left > 0.000001:
+		var charger: bool = enemy.kind == "charger"
+		var state: String = enemy.state
+		if state == "roam":
+			if float(enemy.cooldown) <= 0.000001:
+				var aim := _attack_heading(rows, enemy, player_pos, view)
+				if aim != Vector2.ZERO:
+					enemy.aim = aim
+					enemy.state = "warning"
+					enemy.state_left = ATTACK_WARNING
+					continue
+			var dt := minf(left, 0.02)
+			if float(enemy.cooldown) > 0.000001:
+				dt = minf(dt, float(enemy.cooldown))
+			_tick_puff(rows, enemy, dt, CHARGER_SPEED if charger else SPITTER_SPEED)
+			enemy.cooldown = maxf(0.0, float(enemy.cooldown) - dt)
+			left -= dt
+			continue
+		var dt := minf(left, float(enemy.state_left))
+		if state == "charge":
+			# Swept charge cannot tunnel through walls or past player contact.
+			dt = minf(dt, Rules.MAX_SWEEP / CHARGE_SPEED)
+			var pos: Vector2 = enemy.pos
+			var aim: Vector2 = enemy.aim
+			var candidate := pos + aim * CHARGE_SPEED * dt
+			if not Rules.can_occupy(rows, candidate):
+				enemy.state = "recovery"
+				enemy.state_left = CHARGE_RECOVERY
+				continue
+			enemy.pos = candidate
+			enemy.dir = aim
+			if candidate.distance_to(player_pos) <= CONTACT_RADIUS:
+				charge_contact = true
+		enemy.state_left = maxf(0.0, float(enemy.state_left) - dt)
+		left -= dt
+		if float(enemy.state_left) > 0.000001:
+			continue
+		match state:
+			"warning":
+				if charger:
+					enemy.state = "charge"
+					enemy.state_left = CHARGE_DURATION
+				else:
+					# Locked aim, no homing. A warning that scrolls offscreen
+					# completes harmlessly instead of firing an offscreen shot.
+					if view.has_point(enemy.pos):
+						projectiles.append({"pos": enemy.pos, "dir": enemy.aim})
+					enemy.state = "roam"
+					enemy.cooldown = SPIT_INTERVAL - ATTACK_WARNING
+			"charge":
+				enemy.state = "recovery"
+				enemy.state_left = CHARGE_RECOVERY
+			"recovery":
+				enemy.state = "roam"
+				enemy.cooldown = CHARGE_COOLDOWN
+				_turn(rows, enemy)
+
+
+func tick_projectiles(rows: Array[String], delta: float, player_pos: Vector2, view: Rect2) -> bool:
+	var hit := false
+	for i in range(projectiles.size() - 1, -1, -1):
+		var shot: Dictionary = projectiles[i]
+		var pos: Vector2 = shot.pos
+		var direction: Vector2 = shot.dir
+		var spent := not view.has_point(pos) or not _open_point(rows, pos)
+		var left := SPIT_SPEED * maxf(0.0, delta)
+		if not spent and pos.distance_to(player_pos) <= SPIT_HIT_RADIUS:
+			spent = true
+			hit = true
+		while not spent and left > 0.000001:
+			var step := minf(left, Rules.MAX_SWEEP)
+			var candidate := pos + direction * step
+			if not view.has_point(candidate) or not _open_point(rows, candidate):
+				spent = true
+				break
+			pos = candidate
+			if pos.distance_to(player_pos) <= SPIT_HIT_RADIUS:
+				spent = true
+				hit = true
+			left -= step
+		if spent:
+			projectiles.remove_at(i)
+		else:
+			shot.pos = pos
+	return hit
+
+
+func tick_enemies(rows: Array[String], delta: float, player_pos: Vector2 = Vector2(1.5, 1.5), view: Rect2 = Rect2(0, 0, 12, 12)) -> void:
+	charge_contact = false
 	for enemy in enemies:
 		match enemy.kind:
 			"stalker":
@@ -246,19 +394,21 @@ func tick_enemies(rows: Array[String], delta: float, player_pos: Vector2 = Vecto
 				_tick_crawler(rows, enemy, delta)
 			"wisp":
 				_tick_wisp(rows, enemy, delta, player_pos)
+			"charger", "spitter":
+				_tick_attacker(rows, enemy, delta, player_pos, view)
 			_:
 				_tick_puff(rows, enemy, delta)
 
 
-func _tick_puff(rows: Array[String], enemy: Dictionary, delta: float) -> void:
+func _tick_puff(rows: Array[String], enemy: Dictionary, delta: float, speed: float = PUFF_SPEED) -> void:
 	var left := maxf(0.0, delta)
 	while left > 0.000001:
 		if float(enemy.turn_in) <= 0.000001:
 			_turn(rows, enemy)
-		var dt := minf(left, minf(float(enemy.turn_in), Rules.MAX_SWEEP / PUFF_SPEED))
+		var dt := minf(left, minf(float(enemy.turn_in), Rules.MAX_SWEEP / speed))
 		var direction: Vector2 = enemy.dir
 		var pos: Vector2 = enemy.pos
-		var candidate := pos + direction * PUFF_SPEED * dt
+		var candidate := pos + direction * speed * dt
 		if direction != Vector2.ZERO and Rules.can_occupy(rows, candidate):
 			enemy.pos = candidate
 			enemy.turn_in = float(enemy.turn_in) - dt
@@ -348,6 +498,8 @@ func hit_at(pos: Vector2, visible_left: float, visible_right: float, visible_hei
 
 
 func touches(pos: Vector2) -> bool:
+	if charge_contact:
+		return true
 	for enemy in enemies:
 		if pos.distance_to(enemy.pos) <= CONTACT_RADIUS:
 			return true
