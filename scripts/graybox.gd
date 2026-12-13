@@ -6,6 +6,11 @@ const Rules = preload("res://scripts/tile_rules.gd")
 const ChameleonFrames = preload("res://art/chameleon/sprites/chameleon_frames.tres")
 const JungleArt = preload("res://art/jungle/jungle_renderer.gd")
 const JungleV2 = preload("res://art/jungle/v2/jungle_renderer.gd")
+const JungleV3 = preload("res://art/jungle/v3/jungle_renderer.gd")
+const MascotV3 = preload("res://art/jungle/v3/chameleon_frames.tres")
+const USE_JUNGLE_V3 := true # compare distinct objects and longer boundary panels
+const USE_MASCOT_V3 := true # provisional animated art; false restores legacy
+const USE_SPLIT_HUD := true # visual-only; prototype score remains internal
 const USE_JUNGLE_ART := true # false restores the old rectangle renderer.
 const USE_JUNGLE_V2 := true # false compares the previous 16px jungle artwork.
 
@@ -110,9 +115,9 @@ func _ready() -> void:
 	add_child(layer)
 	layer.add_child(hud)
 	player_visual = AnimatedSprite2D.new()
-	player_visual.sprite_frames = ChameleonFrames
+	player_visual.sprite_frames = MascotV3 if USE_MASCOT_V3 else ChameleonFrames
 	player_visual.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	player_visual.scale = Vector2(4.0, 4.0) # temporary larger legacy sprite; replacement pose awaits approval
+	player_visual.scale = Vector2(2.0, 2.0) if USE_MASCOT_V3 else Vector2(4.0, 4.0)
 	add_child(player_visual)
 	_load_fixed()
 	_update_hud()
@@ -641,6 +646,8 @@ func _check_contact() -> void:
 
 
 func _update_hud() -> void:
+	hud.visible = not (USE_SPLIT_HUD and phase == Phase.PLAYING)
+	queue_redraw() # Timer and phase changes redraw the split HUD even while stationary.
 	match phase:
 		Phase.TITLE:
 			hud.text = "UNTITLED TILE GAME\nW / S or D-pad / Stick: choose    Enter / A: start\n"
@@ -672,7 +679,7 @@ func _update_hud() -> void:
 			hud.text = "PAUSED   |   Esc / Start: resume   Enter / A: retry\nR / X: %s    Backspace / B: menu" % ["restart level" if preset < 0 else "new seed"]
 		Phase.WON:
 			if preset < 0:
-				hud.text = "LEVEL %d CLEAN!   Score: %d\n%s   Enter / A: %s     B: menu" % [campaign_level + 1, score, "Next level code: " + LEVEL_CODES[campaign_level + 1] if campaign_level + 1 < LEVELS.size() else "Campaign complete!", "next level" if campaign_level + 1 < LEVELS.size() else "finish campaign"]
+				hud.text = "LEVEL %d CLEAN!\n%s   Enter / A: %s     B: menu" % [campaign_level + 1, "Next level code: " + LEVEL_CODES[campaign_level + 1] if campaign_level + 1 < LEVELS.size() else "Campaign complete!", "next level" if campaign_level + 1 < LEVELS.size() else "finish campaign"]
 			else:
 				hud.text = "ALL TILES CLEAN!   Seed: %d v%d   |   Enter / A: retry\nR / X: new seed    Backspace / B: menu" % [seed, Generator.VERSION]
 		Phase.LOST:
@@ -680,7 +687,7 @@ func _update_hud() -> void:
 		Phase.HIT:
 			hud.text = "CAUGHT!   Lives left: %d   |   Enter / A: retry level\nBackspace / B: menu" % lives
 		Phase.GAME_OVER:
-			hud.text = "GAME OVER   |   Score: %d\nEnter / A or Backspace / B: menu" % score
+			hud.text = "GAME OVER\nEnter / A or Backspace / B: menu"
 
 
 func _draw() -> void:
@@ -700,7 +707,10 @@ func _draw() -> void:
 				var is_wall: bool = rows[y][x] == "#"
 				var tile_fade: float = scenery_fade if is_wall else (visual_fades.get(cell, 0.0) if clean_cells.has(cell) else 0.0)
 				if USE_JUNGLE_V2:
-					JungleV2.draw_base(self, cell, tile_rect, viewport, is_wall, tile_fade)
+					if USE_JUNGLE_V3 and is_wall:
+						JungleV3.draw_wall(self, rows, cell, tile_rect, viewport, tile_fade)
+					else:
+						JungleV2.draw_base(self, cell, tile_rect, viewport, is_wall, tile_fade)
 				else:
 					JungleArt.draw_cell(self, cell, tile_rect, viewport, is_wall, tile_fade)
 				# Preserve the existing immediate, non-color restoration marker.
@@ -734,7 +744,7 @@ func _draw() -> void:
 						draw_rect(status_mark.intersection(viewport), Color("#e0e6bc"))
 	# Second visual pass: organic scenery above wall bases, but confined to
 	# blocked cells so no required tile, player route or pickup is obscured.
-	if USE_JUNGLE_ART and USE_JUNGLE_V2:
+	if USE_JUNGLE_ART and USE_JUNGLE_V2 and not USE_JUNGLE_V3:
 		for y in rows.size():
 			for x in rows[y].length():
 				if rows[y][x] != "#":
@@ -764,6 +774,52 @@ func _draw() -> void:
 		var projectile := VIEW_ORIGIN + Vector2(shot.pos) * CELL - Vector2(camera_x, 0)
 		if viewport.has_point(projectile):
 			draw_circle(projectile, CELL * 0.10, Color("#fff6e7"))
+
+	if USE_SPLIT_HUD and phase == Phase.PLAYING:
+		_draw_split_hud()
+
+
+func _draw_split_hud() -> void:
+	var font := ThemeDB.fallback_font
+	var ink := Color("#e7ead6")
+	var muted := Color("#9bad9a")
+	var accent := Color("#a4d66b")
+	var time_color := ink
+	if remaining <= 10.0:
+		time_color = Color("#f17c72")
+	elif remaining <= 15.0:
+		time_color = Color("#efa45c")
+	elif remaining <= 30.0:
+		time_color = Color("#efd06c")
+	# The board keeps its existing position and size.
+	draw_rect(Rect2(128, 12, 768, 68), Color("#172d28"))
+	draw_rect(Rect2(128, 78, 768, 2), Color("#466448"))
+	draw_string(font, Vector2(148, 35), "LEVEL" if preset < 0 else "GENERATED", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, muted)
+	draw_string(font, Vector2(148, 65), "%02d / %02d" % [campaign_level + 1, LEVELS.size()] if preset < 0 else "SEED %d" % seed, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, accent)
+	draw_string(font, Vector2(480, 35), "TIME", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, muted)
+	var seconds := maxi(0, ceili(remaining))
+	var minutes := floori(float(seconds) / 60.0)
+	draw_string(font, Vector2(480, 65), "%d:%02d" % [minutes, seconds % 60], HORIZONTAL_ALIGNMENT_LEFT, -1, 28, time_color)
+	draw_string(font, Vector2(750, 35), "LIVES", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, muted)
+	_draw_heart(Vector2(750, 48))
+	draw_string(font, Vector2(782, 65), "× %d" % lives, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, ink)
+	# Only the basic weapon exists in the current campaign prototype.
+	# No fake effect icons or duration counters for unimplemented systems.
+	draw_rect(Rect2(128, 866, 768, 28), Color("#172d28"))
+	draw_string(font, Vector2(144, 887), "TILES LEFT", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, muted)
+	draw_string(font, Vector2(250, 888), str(dirty_count), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, accent)
+	if preset < 0:
+		draw_rect(Rect2(496, 868, 24, 24), Color("#355346"))
+		draw_circle(Vector2(508, 880), 6.0, Color("#f5d56b"))
+		draw_rect(Rect2(506, 876, 3, 3), Color("#fff2b1"))
+
+
+func _draw_heart(origin: Vector2) -> void:
+	var pattern := ["0110110", "1111111", "1111111", "0111110", "0011100", "0001000"]
+	for y in pattern.size():
+		for x in pattern[y].length():
+			if pattern[y][x] == "1":
+				draw_rect(Rect2(origin + Vector2(x * 3, y * 3), Vector2(3, 3)), Color("#e97879"))
 
 
 func _camera_x() -> float:
