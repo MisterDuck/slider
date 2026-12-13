@@ -4,7 +4,8 @@ extends RefCounted
 const SLIDE_SPEED := 6.0
 const SLOW_FACTOR := 0.5
 const CONVEYOR_SPEED := 2.0
-const KINDS := ["slippery", "slow", "conveyor"]
+const Rules = preload("res://scripts/tile_rules.gd")
+const KINDS := ["slippery", "slow", "conveyor", "teleport", "trap"]
 const CARDINAL := [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]
 
 
@@ -17,11 +18,31 @@ static func build(rows: Array[String], definitions: Array) -> Dictionary:
 		var direction: Vector2 = definition.get("direction", Vector2.ZERO)
 		if kind == "conveyor" and direction not in CARDINAL:
 			continue
+		var data := {"kind": kind, "direction": direction}
+		if kind == "teleport":
+			if definition.has("destination"):
+				var destination: Vector2i = definition.destination
+				if destination == definition.get("cell", Vector2i(-1, -1)) or not Rules.can_occupy(rows, Vector2(destination) + Vector2(0.5, 0.5)):
+					continue
+				data["destination"] = destination
+		elif kind == "trap":
+			var mode: String = definition.get("mode", "permanent")
+			if mode not in ["permanent", "timed", "triggered"]:
+				continue
+			data["mode"] = mode
+			data["safe"] = maxf(0.001, float(definition.get("safe", 3.0)))
+			data["danger"] = maxf(0.001, float(definition.get("danger", 2.0)))
+			data["delay"] = maxf(0.001, float(definition.get("delay", 0.5)))
+			data["rearm"] = maxf(0.001, float(definition.get("rearm", 1.0)))
 		var region: Rect2i = definition.get("rect", Rect2i())
+		if definition.has("cell"):
+			region = Rect2i(Vector2i(definition.cell), Vector2i.ONE)
+		if kind == "teleport" and region.size != Vector2i.ONE:
+			continue
 		for y in range(maxi(0, region.position.y), mini(rows.size(), region.end.y)):
 			for x in range(maxi(0, region.position.x), mini(rows[y].length(), region.end.x)):
-				if rows[y][x] == ".":
-					result[Vector2i(x, y)] = {"kind": kind, "direction": direction}
+				if rows[y][x] == "." and not result.has(Vector2i(x, y)):
+					result[Vector2i(x, y)] = data.duplicate()
 	return result
 
 
@@ -51,7 +72,7 @@ static func velocity(tile: Dictionary, control: Vector2, speed: float, grip: boo
 	return control * speed
 
 
-static func draw_tile(canvas: CanvasItem, rect: Rect2, viewport: Rect2, tile: Dictionary, restored: float) -> void:
+static func draw_tile(canvas: CanvasItem, rect: Rect2, viewport: Rect2, tile: Dictionary, restored: float, state: Dictionary = {}) -> void:
 	# Placeholder visual language: ice blue (neutral), mud stipple and
 	# arrows with gray/restored states. Nothing extends past the viewport.
 	var clipped := rect.grow(-2.0).intersection(viewport)
@@ -71,6 +92,18 @@ static func draw_tile(canvas: CanvasItem, rect: Rect2, viewport: Rect2, tile: Di
 		"conveyor":
 			base = Color("#666d70").lerp(Color("#456a52"), restored)
 			accent = Color("#b2babc").lerp(Color("#b9e297"), restored)
+		"teleport":
+			base = Color("#315963")
+			accent = Color("#7cf0db")
+		"trap":
+			base = Color("#554d4c")
+			accent = Color("#aab5b3")
+			if state.get("phase", "") == "danger":
+				base = Color("#7b3938")
+				accent = Color("#ffe0b3")
+			elif state.get("warning", false):
+				base = Color("#8b6538")
+				accent = Color("#ffdc72")
 	canvas.draw_rect(clipped, base)
 	# Clip symbols by omitting them on partial edge tiles.
 	if not viewport.encloses(rect.grow(-8.0)):
@@ -90,3 +123,19 @@ static func draw_tile(canvas: CanvasItem, rect: Rect2, viewport: Rect2, tile: Di
 				var tip := center + direction * (offset + 7)
 				canvas.draw_line(tip - direction * 11 + side * 9, tip, accent, 4)
 				canvas.draw_line(tip - direction * 11 - side * 9, tip, accent, 4)
+		"teleport":
+			canvas.draw_arc(center, 21.0, 0.0, TAU, 24, accent, 3.0)
+			canvas.draw_arc(center, 13.0, 0.0, TAU, 16, accent, 2.0)
+			if tile.has("destination"):
+				canvas.draw_line(center + Vector2(-7, 0), center + Vector2(8, 0), accent, 3.0)
+				canvas.draw_line(center + Vector2(2, -6), center + Vector2(8, 0), accent, 3.0)
+				canvas.draw_line(center + Vector2(2, 6), center + Vector2(8, 0), accent, 3.0)
+		"trap":
+			var raised := state.get("phase", "") == "danger"
+			var warning := bool(state.get("warning", false))
+			var height := 19.0 if raised else (7.0 if warning else 3.0)
+			for x in [-15, 0, 15]:
+				for y in [-12, 12]:
+					var foot := center + Vector2(x, y)
+					canvas.draw_rect(Rect2(foot - Vector2(5, 2), Vector2(10, 5)), Color("#292e33"))
+					canvas.draw_colored_polygon(PackedVector2Array([foot + Vector2(-5, 1), foot + Vector2(0, -height), foot + Vector2(5, 1)]), accent)

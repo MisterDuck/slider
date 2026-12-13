@@ -4,6 +4,7 @@ extends Node2D
 const Generator = preload("res://scripts/level_generator.gd")
 const Rules = preload("res://scripts/tile_rules.gd")
 const Terrain = preload("res://scripts/terrain_rules.gd")
+const Hazards = preload("res://scripts/hazard_system.gd")
 const EnemySystem = preload("res://scripts/enemy_system.gd")
 const Weapons = preload("res://scripts/weapon_rules.gd")
 const Pickups = preload("res://scripts/pickup_system.gd")
@@ -80,11 +81,22 @@ const LEVELS := [
 			{"kind": "conveyor", "rect": Rect2i(4, 9, 4, 1), "direction": Vector2.LEFT},
 			{"kind": "conveyor", "rect": Rect2i(10, 2, 1, 3), "direction": Vector2.DOWN},
 		]},
+	# Teleporter/trap fixture: all hazards have ordinary bypass routes.
+	{"width": 24, "walls": [Vector3i(17, 3, 3), Vector3i(18, 7, 2)], "time": 240.0,
+		"terrain": [
+			{"kind": "teleport", "cell": Vector2i(3, 1), "destination": Vector2i(10, 1)},
+			{"kind": "teleport", "cell": Vector2i(10, 1)},
+			{"kind": "teleport", "cell": Vector2i(2, 4), "destination": Vector2i(10, 4)},
+			{"kind": "teleport", "cell": Vector2i(10, 4), "destination": Vector2i(2, 4)},
+			{"kind": "trap", "cell": Vector2i(3, 6), "mode": "permanent"},
+			{"kind": "trap", "cell": Vector2i(6, 6), "mode": "timed"},
+			{"kind": "trap", "cell": Vector2i(10, 6), "mode": "triggered"},
+		]},
 ]
 const MENU := ["Handcrafted campaign", "Enter level code", "Generated: small", "Generated: medium", "Generated: large", "Play a seed"]
 const KEYPAD := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "DEL", "0", "PLAY"]
 const CODE_ALPHABET := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-const LEVEL_CODES := ["", "G7KM", "R5TD", "C4SP", "T5RN"] # Each code starts a fresh run at its indexed level.
+const LEVEL_CODES := ["", "G7KM", "R5TD", "C4SP", "T5RN", "H6ZD"] # Each code starts a fresh run at its indexed level.
 enum Phase { TITLE, PLAYING, PAUSED, WON, LOST, SEED_ENTRY, HIT, GAME_OVER, CODE_ENTRY }
 
 var phase: Phase = Phase.TITLE
@@ -100,6 +112,8 @@ var preset := -1 # -1 = fixed level
 var seed := 0
 var rows: Array[String] = []
 var terrain: Dictionary = {}
+var hazards := Hazards.new()
+var teleport_bursts: Array[Dictionary] = []
 var slide_direction := Vector2.ZERO
 var terrain_moving := false
 var level_time := START_TIME
@@ -214,6 +228,8 @@ func _reset_board() -> void:
 	facing = Vector2.RIGHT
 	slide_direction = Vector2.ZERO
 	terrain_moving = false
+	hazards.reset(terrain)
+	teleport_bursts.clear()
 	clean_cells.clear()
 	visual_fades.clear()
 	scenery_fade = 0.0
@@ -284,6 +300,7 @@ func _paint_overlap(animate_fade: bool = true) -> void:
 		_equip_weapon("basic")
 		pickups.clear()
 		effects.clear()
+		teleport_bursts.clear()
 
 
 func _process(delta: float) -> void:
@@ -599,6 +616,10 @@ func _physics_process(delta: float) -> void:
 	if phase != Phase.PLAYING:
 		_update_hud()
 		return
+	_tick_hazards(delta)
+	if phase != Phase.PLAYING:
+		_update_hud()
+		return
 	_advance_movement(_direction(), delta)
 	if phase != Phase.PLAYING:
 		_update_hud()
@@ -639,6 +660,9 @@ func _control_direction(raw: Vector2) -> Vector2:
 func _advance_movement(control: Vector2, delta: float) -> void:
 	# Keep the original ordinary-floor path for all existing fixtures.
 	terrain_moving = false
+	_visit_hazards()
+	if phase != Phase.PLAYING:
+		return
 	if terrain.is_empty():
 		slide_direction = Vector2.ZERO
 		if control != Vector2.ZERO:
@@ -667,6 +691,12 @@ func _advance_movement(control: Vector2, delta: float) -> void:
 		_move(heading, velocity.length() * dt, not locked, false)
 		left -= dt
 		var moved := player_pos - start
+		var teleported := _visit_hazards()
+		if teleported:
+			terrain_moving = true
+			# Preserve facing, but do not carry ice momentum across a link.
+			slide_direction = Vector2.ZERO
+			continue
 		if moved.length_squared() > 0.000000001:
 			terrain_moving = true
 		if phase != Phase.PLAYING:
@@ -722,6 +752,68 @@ func _move(direction: Vector2, distance: float, allow_wall_slide: bool = true, u
 	queue_redraw()
 
 
+func _tick_hazards(delta: float) -> void:
+	if phase != Phase.PLAYING:
+		return
+	for i in range(teleport_bursts.size() - 1, -1, -1):
+		teleport_bursts[i].left = float(teleport_bursts[i].left) - delta
+		if float(teleport_bursts[i].left) <= 0.0:
+			teleport_bursts.remove_at(i)
+	if hazards.traps.is_empty():
+		return
+	var cell := Vector2i(floori(player_pos.x), floori(player_pos.y))
+	var hit := hazards.tick(delta, cell)
+	if hazards.warning_cue:
+		_play_short_cue(240.0, 320.0)
+	if hit:
+		_damage_player()
+	queue_redraw()
+
+
+func _visit_hazards() -> bool:
+	if phase != Phase.PLAYING or not hazards.enabled:
+		return false
+	var cell := Vector2i(floori(player_pos.x), floori(player_pos.y))
+	var outcome := hazards.visit(terrain, cell)
+	if outcome.warning:
+		_play_short_cue(240.0, 320.0)
+	if outcome.hit:
+		_damage_player()
+	if phase != Phase.PLAYING or not outcome.has("destination"):
+		return false
+	var destination: Vector2i = outcome.destination
+	var arrival := Vector2(destination) + Vector2(0.5, 0.5)
+	if not Rules.can_occupy(rows, arrival):
+		return false
+	teleport_bursts.append({"pos": player_pos, "left": 0.24})
+	player_pos = arrival
+	player = destination
+	slide_direction = Vector2.ZERO
+	teleport_bursts.append({"pos": arrival, "left": 0.24})
+	_play_short_cue(520.0, 880.0)
+	# Arrival is a normal entry, except for the teleporter re-entry lock.
+	# Check traps, paint/collect, and contact immediately.
+	var arrival_outcome := hazards.visit(terrain, destination)
+	if arrival_outcome.warning:
+		_play_short_cue(240.0, 320.0)
+	if arrival_outcome.hit:
+		_damage_player()
+	if phase == Phase.PLAYING:
+		_paint_overlap()
+	if phase == Phase.PLAYING:
+		_collect_pickup()
+	if phase == Phase.PLAYING and not effects.has("freeze"):
+		contact_latched = false
+		# Check present enemy positions, not a previous tick's swept charge.
+		for enemy in enemy_system.enemies:
+			if player_pos.distance_to(enemy.pos) <= EnemySystem.CONTACT_RADIUS:
+				contact_latched = true
+				_damage_player()
+				break
+	queue_redraw()
+	return true
+
+
 func _collect_pickup() -> void:
 	if phase != Phase.PLAYING or preset >= 0:
 		return
@@ -773,6 +865,7 @@ func _apply_pickup(kind: String) -> void:
 			shots.clear()
 			pickups.clear()
 			effects.clear()
+			teleport_bursts.clear()
 			_equip_weapon("basic")
 			message = "WARP"
 	if not message.is_empty():
@@ -836,13 +929,17 @@ func _resolve_mystery(forced: String = "") -> void:
 
 # A short original procedural cue; final audio assets/mix are deferred.
 func _play_mystery_cue(positive: bool) -> void:
+	_play_short_cue(440.0 if positive else 330.0, 660.0 if positive else 196.0)
+
+
+func _play_short_cue(first_hz: float, second_hz: float) -> void:
 	var sample_rate := 22050
 	var length := 2646
 	var bytes := PackedByteArray()
 	bytes.resize(length * 2)
 	for i in range(length):
 		var t := float(i) / sample_rate
-		var frequency := (440.0 if t < 0.06 else 660.0) if positive else (330.0 if t < 0.06 else 196.0)
+		var frequency := first_hz if t < 0.06 else second_hz
 		var envelope := minf(1.0, t / 0.005) * maxf(0.0, 1.0 - t / 0.12)
 		bytes.encode_s16(i * 2, roundi(sin(TAU * frequency * t) * envelope * 4500.0))
 	var stream := AudioStreamWAV.new()
@@ -1109,10 +1206,19 @@ func _draw() -> void:
 	for cell in terrain:
 		var tile_rect := Rect2(VIEW_ORIGIN + Vector2(cell) * CELL - Vector2(camera_x, 0), Vector2.ONE * CELL)
 		if tile_rect.intersects(viewport):
-			Terrain.draw_tile(self, tile_rect, viewport, terrain[cell], float(visual_fades.get(cell, 0.0)))
+			Terrain.draw_tile(self, tile_rect, viewport, terrain[cell], float(visual_fades.get(cell, 0.0)), hazards.visual_state(cell))
 	# Shadow is purely visual, drawn beneath the existing animated sprite.
 	if USE_JUNGLE_V4:
 		JungleV4.draw_shadow(self, VIEW_ORIGIN + player_pos * CELL - Vector2(camera_x, 0), viewport)
+	# Brief pixel bursts, separate from ordinary restoration.
+	for burst in teleport_bursts:
+		var center := VIEW_ORIGIN + Vector2(burst.pos) * CELL - Vector2(camera_x, 0)
+		var progress := 1.0 - clampf(float(burst.left) / 0.24, 0.0, 1.0)
+		for i in range(8):
+			var p := center + Vector2.from_angle(float(i) * PI / 4.0) * (8.0 + progress * 22.0)
+			var pixel := Rect2(p - Vector2(2, 2), Vector2(4, 4)).intersection(viewport)
+			if pixel.has_area():
+				draw_rect(pixel, Color(0.46, 0.95, 0.94, 1.0 - progress))
 	# Existing object pass; the AnimatedSprite2D child renders above this node.
 	if not pickups.active.is_empty() and pickups.is_visible():
 		var pickup_center := VIEW_ORIGIN + Vector2(pickups.active.pos) * CELL - Vector2(camera_x, 0)

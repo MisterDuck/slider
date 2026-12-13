@@ -20,7 +20,7 @@ static func is_required(rows: Array[String], cell: Vector2i, terrain: Dictionary
 	if rows[cell.y][cell.x] != ".":
 		return false
 	var tile: Dictionary = terrain.get(cell, {})
-	return tile.get("kind", "") != "slippery"
+	return tile.get("kind", "") not in ["slippery", "teleport", "trap"]
 
 
 static func paint_overlaps(rows: Array[String], position: Vector2, clean_cells: Dictionary, terrain: Dictionary = {}) -> int:
