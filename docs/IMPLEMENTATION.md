@@ -289,3 +289,5 @@ Placement correction: explosive region shifted from x4 to x5 to avoid a wall at 
 
 ### Session and enemy refinement batch
 Added two-second noninteractive normal victory using current mascot bob/rotation and scenery fade, followed by dedicated results with level/world/lives/code and Continue/Main Menu. Warp uses separate immediate result, no false restoration. Game over presents current level/world/code and fresh Start New Game/Main Menu. J1NG added for level one, existing codes unchanged. Low-time colors and 15s chime, red ticks, final 5s pulse with tier reversion on gains. Crawler wall-follow selectable right/left hand at cell centers, cardinal path checks; debug key 7 enables testing. Provisional wall-follow center turns, current sprite celebration and generated cue audio. Updated regression scripts; Godot runtime unavailable. Full immutable data separation and dynamic route verification still open. Next consolidated playtest before Jungle vertical slice production.
+
+Wall-follow follow-up: explicit screen-coordinate right turn (-y, x) and bottom-left corner regression, avoiding ambiguity in orthogonal-vector convention. Godot execution still pending.

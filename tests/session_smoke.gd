@@ -106,6 +106,13 @@ func _run() -> void:
 		if not Rules.can_occupy(rows, crawler.pos) or absf(direction.x * direction.y) > 0.001:
 			_fail("Wall follower must avoid walls and never move diagonally.")
 			return
+	# Right-hand tracking on the left perimeter should round the
+	# bottom-left corner toward the right, keeping the wall on its right.
+	system.reset(rows, [{"kind": "crawler", "pos": Vector2(1.5, 3.5), "mode": "wall_follow", "direction": Vector2.DOWN}], [])
+	system.tick_enemies(rows, 0.2, Vector2(5.5, 1.5))
+	if Vector2(system.enemies[0].pos).distance_to(Vector2(2.0, 3.5)) > 0.001:
+		_fail("Right-hand wall following must round the bottom-left corner.")
+		return
 	print("PASS: clock tiers, victory/warp results, fresh run, menu, wall-follow crawler")
 	quit(0)
 

@@ -279,7 +279,7 @@ func _tick_wall_crawler(rows: Array[String], enemy: Dictionary, delta: float) ->
 		var target: Vector2 = enemy.waypoint
 		if pos.distance_to(target) <= 0.00001:
 			var forward: Vector2 = enemy.dir
-			var side := forward.orthogonal() * float(enemy.hand)
+			var side := Vector2(-forward.y, forward.x) * float(enemy.hand)
 			var chosen := false
 			for raw in [side, forward, -side, -forward]:
 				var heading: Vector2 = raw
