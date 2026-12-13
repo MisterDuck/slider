@@ -9,6 +9,10 @@ const VIEW_CELLS := 12
 const VIEW_ORIGIN := Vector2(216, 132)
 const SPEED := 4.0 # Tile widths per second; initial estimate from the reference video.
 const ENEMY_SPEED := 1.5
+const SPAWN_SPEED := 1.2
+const SPAWN_FIRST_DELAY := 6.0
+const SPAWN_RETRY_DELAY := 12.0
+const TIME_PICKUP_SECONDS := 25.0
 const SHOT_SPEED := 9.0
 const SHOT_COOLDOWN := 0.35
 const SHOT_LIFETIME := 0.9
@@ -31,9 +35,11 @@ const MAP := [
 const LEVELS := [
 	{"width": 24, "walls": [Vector3i(17, 3, 3), Vector3i(18, 7, 2)], "time": 150.0, "pickup": Vector2i(20, 4)},
 	{"width": 28, "walls": [Vector3i(17, 2, 3), Vector3i(20, 6, 4), Vector3i(16, 9, 3)],
-		"time": 200.0, "pickup": Vector2i(24, 8), "enemy_a": Vector2(18.5, 4.5), "enemy_b": Vector2(23.5, 4.5)},
+		"time": 200.0, "pickup": Vector2i(24, 8), "time_pickup": Vector2i(24, 1),
+		"enemy_a": Vector2(18.5, 4.5), "enemy_b": Vector2(23.5, 4.5)},
 	{"width": 32, "walls": [Vector3i(16, 2, 4), Vector3i(22, 5, 5), Vector3i(17, 8, 3)],
-		"time": 240.0, "pickup": Vector2i(26, 2), "enemy_a": Vector2(19.5, 7.5), "enemy_b": Vector2(26.5, 7.5)},
+		"time": 240.0, "pickup": Vector2i(26, 2), "time_pickup": Vector2i(28, 4),
+		"enemy_a": Vector2(19.5, 7.5), "enemy_b": Vector2(26.5, 7.5), "emitter": Vector2i(22, 9)},
 ]
 const MENU := ["Handcrafted campaign", "Generated: small", "Generated: medium", "Generated: large", "Play a seed"]
 const KEYPAD := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "DEL", "0", "PLAY"]
@@ -54,11 +60,18 @@ var score := 0
 var score_at_level_start := 0
 var pickup_pos := Vector2i(-1, -1)
 var pickup_collected := false
+var time_pickup_pos := Vector2i(-1, -1)
+var time_pickup_collected := false
 var enemy_active := false
 var enemy_pos := Vector2.ZERO
 var enemy_a := Vector2.ZERO
 var enemy_b := Vector2.ZERO
 var enemy_forward := true
+var emitter_pos := Vector2i(-1, -1)
+var spawn_timer := 0.0
+var spawned_enemy_active := false
+var spawned_enemy_pos := Vector2.ZERO
+var spawned_enemy_forward := true
 var shot_active := false
 var shot_pos := Vector2.ZERO
 var shot_direction := Vector2.RIGHT
@@ -152,9 +165,14 @@ func _reset_board() -> void:
 	remaining = level_time
 	score = score_at_level_start
 	pickup_collected = false
+	time_pickup_collected = false
 	enemy_active = preset < 0 and campaign_level > 0
 	enemy_pos = enemy_a
 	enemy_forward = true
+	spawn_timer = SPAWN_FIRST_DELAY
+	spawned_enemy_active = false
+	spawned_enemy_pos = Vector2(emitter_pos) + Vector2(0.5, 0.5)
+	spawned_enemy_forward = true
 	shot_active = false
 	shot_life = 0.0
 	shot_cooldown = 0.0
@@ -293,6 +311,8 @@ func _load_campaign(index: int) -> void:
 	level_time = level.time
 	score_at_level_start = score
 	pickup_pos = level.pickup
+	time_pickup_pos = level.get("time_pickup", Vector2i(-1, -1))
+	emitter_pos = level.get("emitter", Vector2i(-1, -1))
 	enemy_a = level.get("enemy_a", Vector2.ZERO)
 	enemy_b = level.get("enemy_b", Vector2.ZERO)
 	rows = _build_campaign_rows(level)
@@ -310,6 +330,10 @@ func _build_campaign_rows(level: Dictionary) -> Array[String]:
 	for wall: Vector3i in level.walls:
 		var row := built[wall.y]
 		built[wall.y] = row.substr(0, wall.x) + "#".repeat(wall.z) + row.substr(wall.x + wall.z)
+	if level.has("emitter"):
+		var emitter: Vector2i = level.emitter
+		var emitter_row := built[emitter.y]
+		built[emitter.y] = emitter_row.substr(0, emitter.x) + "E" + emitter_row.substr(emitter.x + 1)
 	return built
 
 
@@ -326,6 +350,8 @@ func _load_generated(next_preset: int, next_seed: int) -> bool:
 	score = 0
 	score_at_level_start = 0
 	pickup_pos = Vector2i(-1, -1)
+	time_pickup_pos = Vector2i(-1, -1)
+	emitter_pos = Vector2i(-1, -1)
 	_reset_board()
 	return true
 
@@ -344,6 +370,7 @@ func _physics_process(delta: float) -> void:
 	shot_cooldown = maxf(0.0, shot_cooldown - delta)
 	_tick_projectile(delta)
 	_tick_enemy(delta)
+	_tick_spawner(delta)
 	_check_contact()
 	_update_hud()
 
@@ -390,11 +417,15 @@ func _move(direction: Vector2, distance: float) -> void:
 
 
 func _collect_pickup() -> void:
-	if preset >= 0 or pickup_collected or pickup_pos.x < 0:
+	if preset >= 0:
 		return
-	if player_pos.distance_to(Vector2(pickup_pos) + Vector2(0.5, 0.5)) <= 0.45:
+	if not pickup_collected and pickup_pos.x >= 0 and player_pos.distance_to(Vector2(pickup_pos) + Vector2(0.5, 0.5)) <= 0.45:
 		pickup_collected = true
 		score += 100
+		queue_redraw()
+	if not time_pickup_collected and time_pickup_pos.x >= 0 and player_pos.distance_to(Vector2(time_pickup_pos) + Vector2(0.5, 0.5)) <= 0.45:
+		time_pickup_collected = true
+		remaining = minf(remaining + TIME_PICKUP_SECONDS, level_time + TIME_PICKUP_SECONDS)
 		queue_redraw()
 
 
@@ -431,6 +462,12 @@ func _tick_projectile(delta: float) -> void:
 			shot_active = false
 			score += 50
 			break
+		if spawned_enemy_active and shot_pos.distance_to(spawned_enemy_pos) <= 0.42:
+			spawned_enemy_active = false
+			spawn_timer = SPAWN_RETRY_DELAY
+			shot_active = false
+			score += 50
+			break
 		distance -= step_size
 	queue_redraw()
 
@@ -445,8 +482,25 @@ func _tick_enemy(delta: float) -> void:
 	queue_redraw()
 
 
+func _tick_spawner(delta: float) -> void:
+	if preset >= 0 or emitter_pos.x < 0:
+		return
+	if not spawned_enemy_active:
+		spawn_timer = maxf(0.0, spawn_timer - delta)
+		if spawn_timer <= 0.0:
+			spawned_enemy_active = true
+			spawned_enemy_pos = Vector2(emitter_pos) + Vector2(0.5, 0.5)
+			spawned_enemy_forward = true
+	else:
+		var target_x := float(emitter_pos.x + (6 if spawned_enemy_forward else -2)) + 0.5
+		spawned_enemy_pos.x = move_toward(spawned_enemy_pos.x, target_x, SPAWN_SPEED * delta)
+		if absf(spawned_enemy_pos.x - target_x) < 0.001:
+			spawned_enemy_forward = not spawned_enemy_forward
+	queue_redraw()
+
+
 func _check_contact() -> void:
-	if enemy_active and player_pos.distance_to(enemy_pos) <= 0.52:
+	if (enemy_active and player_pos.distance_to(enemy_pos) <= 0.52) or (spawned_enemy_active and player_pos.distance_to(spawned_enemy_pos) <= 0.52):
 		phase = Phase.HIT
 
 
@@ -467,6 +521,8 @@ func _update_hud() -> void:
 		Phase.PLAYING:
 			if preset < 0:
 				hud.text = "Level: %d/%d   Dirty: %d   Time: %d   Score: %d\nMove: WASD/Stick   Fire: Space/A   Pause: Esc/Start" % [campaign_level + 1, LEVELS.size(), dirty_count, ceili(remaining), score]
+				if emitter_pos.x >= 0 and not spawned_enemy_active:
+					hud.text = "Level: %d/%d   Dirty: %d   Time: %d   Score: %d\nSpawn in: %d   Fire: Space/A   Pause: Esc/Start" % [campaign_level + 1, LEVELS.size(), dirty_count, ceili(remaining), score, ceili(spawn_timer)]
 			else:
 				hud.text = "Dirty: %d   Time: %d   Seed: %d v%d\nWASD / Arrows / Stick / D-pad    Esc / Start: pause" % [dirty_count, ceili(remaining), seed, Generator.VERSION]
 		Phase.PAUSED:
@@ -498,6 +554,12 @@ func _draw() -> void:
 			rect = rect.intersection(viewport)
 			if rows[y][x] == "#":
 				draw_rect(rect, Color("#304454"))
+			elif rows[y][x] == "E":
+				draw_rect(rect, Color("#315765"))
+				var hole_center := VIEW_ORIGIN + (Vector2(cell) + Vector2(0.5, 0.5)) * CELL - Vector2(camera_x, 0)
+				if viewport.has_point(hole_center):
+					draw_circle(hole_center, CELL * 0.30, Color("#081821"))
+					draw_arc(hole_center, CELL * 0.32, 0.0, TAU, 16, Color("#71b5b2"), 2.0)
 			elif clean_cells.has(cell):
 				draw_rect(rect, Color("#8cd5a5"))
 			else:
@@ -507,11 +569,21 @@ func _draw() -> void:
 		var item_center := VIEW_ORIGIN + (Vector2(pickup_pos) + Vector2(0.5, 0.5)) * CELL - Vector2(camera_x, 0)
 		if viewport.has_point(item_center):
 			draw_circle(item_center, CELL * 0.17, Color("#ffe17b"))
+	if preset < 0 and not time_pickup_collected and time_pickup_pos.x >= 0:
+		var clock_center := VIEW_ORIGIN + (Vector2(time_pickup_pos) + Vector2(0.5, 0.5)) * CELL - Vector2(camera_x, 0)
+		if viewport.has_point(clock_center):
+			draw_circle(clock_center, CELL * 0.22, Color("#73e5ec"))
+			draw_line(clock_center, clock_center + Vector2(0, -CELL * 0.14), Color("#123d51"), 2.0)
 	if enemy_active:
 		var foe_center := VIEW_ORIGIN + enemy_pos * CELL - Vector2(camera_x, 0)
 		if viewport.has_point(foe_center):
 			draw_circle(foe_center, CELL * 0.30, Color("#ac77e5"))
 			draw_arc(foe_center, CELL * 0.24, 0.0, TAU, 16, Color("#4b225e"), 2.0)
+	if spawned_enemy_active:
+		var roaming_center := VIEW_ORIGIN + spawned_enemy_pos * CELL - Vector2(camera_x, 0)
+		if viewport.has_point(roaming_center):
+			draw_circle(roaming_center, CELL * 0.25, Color("#54d7bf"))
+			draw_line(roaming_center + Vector2(-7, 0), roaming_center + Vector2(7, 0), Color("#0c4c56"), 3.0)
 	if shot_active:
 		var projectile := VIEW_ORIGIN + shot_pos * CELL - Vector2(camera_x, 0)
 		if viewport.has_point(projectile):

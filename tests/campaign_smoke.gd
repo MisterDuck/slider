@@ -92,7 +92,57 @@ func _run() -> void:
 	if game.phase != 1 or game.campaign_level != 1 or game.score != 100 or not game.enemy_active:
 		_fail("Retry must restore the current stage and its starting score.")
 		return
-	print("PASS: 3 campaign maps, pickup, next stage, pause, patrol, shot, hit, retry")
+	game.remaining = 5.0
+	game.player_pos = Vector2(game.time_pickup_pos) + Vector2(0.5, 0.5)
+	game._collect_pickup()
+	game._collect_pickup()
+	if not game.time_pickup_collected or game.remaining != 5.0 + game.TIME_PICKUP_SECONDS:
+		_fail("The time pickup must add seconds once and only once.")
+		return
+	game._load_campaign(2)
+	game.phase = 1
+	if game.rows[game.emitter_pos.y][game.emitter_pos.x] != "E" or game.spawned_enemy_active:
+		_fail("The emitter must be a separate, initially empty tile on stage three.")
+		return
+	var dirty_before: int = game.dirty_count
+	game.player_pos = Vector2(game.emitter_pos) + Vector2(0.5, 0.5)
+	game._paint_overlap()
+	if game.dirty_count != dirty_before:
+		_fail("A non-paintable emitter must not count toward level completion.")
+		return
+	game.player_pos = Vector2(1.5, 1.5)
+	game.phase = 2 # PAUSED
+	game._physics_process(10.0)
+	if game.spawned_enemy_active or game.spawn_timer != game.SPAWN_FIRST_DELAY:
+		_fail("The spawn timer must stop while paused.")
+		return
+	game.phase = 1
+	game._physics_process(game.SPAWN_FIRST_DELAY)
+	if not game.spawned_enemy_active or game.phase != 1:
+		_fail("The emitter must spawn a roaming enemy after its warning delay.")
+		return
+	game.player_pos = game.spawned_enemy_pos - Vector2(0.8, 0.0)
+	game.facing = Vector2.RIGHT
+	game._fire()
+	game._tick_projectile(0.12)
+	if game.spawned_enemy_active or game.spawn_timer != game.SPAWN_RETRY_DELAY:
+		_fail("Shooting the roaming enemy must start its respawn timer.")
+		return
+	game.player_pos = Vector2(1.5, 1.5)
+	game._physics_process(game.SPAWN_RETRY_DELAY)
+	if not game.spawned_enemy_active:
+		_fail("The roaming enemy must return after its respawn delay.")
+		return
+	game.player_pos = game.spawned_enemy_pos
+	game._check_contact()
+	if game.phase != 6: # HIT
+		_fail("Touching the roaming enemy must end the attempt.")
+		return
+	game._unhandled_input(_key(KEY_ENTER))
+	if game.phase != 1 or game.spawned_enemy_active or game.spawn_timer != game.SPAWN_FIRST_DELAY or game.remaining != game.level_time:
+		_fail("Retry must restart the emitter warning and level timer.")
+		return
+	print("PASS: 3 campaign maps, score/time pickups, patrol, spawner, shot, retry")
 	quit(0)
 
 
