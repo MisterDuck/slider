@@ -14,28 +14,30 @@ func _run() -> void:
 		_fail("The game scene script did not compile.")
 		return
 	root.add_child(game)
-	# Level one is now the immediate combat-test fixture. Both paths are
-	# clear of walls and start inside the opening camera viewport.
 	game._load_campaign(0)
 	game.phase = 1
-	if not game.enemy_active or game.emitter_pos.x < 0 or game.emitter_pos.x >= game.VIEW_CELLS or game.rows[game.emitter_pos.y][game.emitter_pos.x] != "E":
-		_fail("Level one must begin with a visible patroller and a spawn portal.")
+	if game.enemy_system.enemies.size() != 1 or game.enemy_system.portals.size() != 1:
+		_fail("Level one must begin with a puff and a spawn portal.")
 		return
-	var initial_enemy: Vector2 = game.enemy_pos
+	var first_portal: Vector2i = game.enemy_system.portals[0].cell
+	if first_portal.x >= game.VIEW_CELLS or game.rows[first_portal.y][first_portal.x] != "E":
+		_fail("Level one portal must be visible and neutral.")
+		return
+	var initial_enemy: Vector2 = game.enemy_system.enemies[0].pos
 	game._tick_enemy(0.25)
-	if game.enemy_pos == initial_enemy:
-		_fail("Level one enemy must move during play.")
+	if game.enemy_system.enemies[0].pos == initial_enemy:
+		_fail("Level one puff must move.")
 		return
-	game._tick_spawner(game.SPAWN_FIRST_DELAY - 0.25)
-	if game.spawned_enemy_active:
-		_fail("Level one portal must respect its first spawn timer.")
+	game._tick_spawner(14.5)
+	if game.enemy_system.enemies.size() != 1 or not game.enemy_system.portals[0].warning:
+		_fail("Portal must warn for its final half-second before spawn.")
 		return
-	game._tick_spawner(0.25)
-	if not game.spawned_enemy_active:
-		_fail("Level one portal must produce an enemy.")
+	game._tick_spawner(0.5)
+	if game.enemy_system.enemies.size() != 2:
+		_fail("Level one portal must produce another puff.")
 		return
 	game._reset_board()
-	if not game.enemy_active or game.enemy_pos != initial_enemy or game.spawned_enemy_active or game.spawn_timer != game.SPAWN_FIRST_DELAY:
+	if game.enemy_system.enemies.size() != 1 or game.enemy_system.enemies[0].pos != initial_enemy or game.enemy_system.portals[0].remaining != 15.0:
 		_fail("Retry must restore level one's initial enemy and portal state.")
 		return
 	for level_index in 3:
@@ -80,40 +82,40 @@ func _run() -> void:
 	game.lives = 2
 	game.phase = 3 # WON
 	game._unhandled_input(_key(KEY_ENTER))
-	if game.campaign_level != 1 or game.phase != 1 or game.lives != 2 or not game.enemy_active:
+	if game.campaign_level != 1 or game.phase != 1 or game.lives != 2 or game.enemy_system.enemies.size() != 1:
 		_fail("Winning level one must advance with lives intact.")
 		return
-	var enemy_start: Vector2 = game.enemy_pos
+	var enemy_start: Vector2 = game.enemy_system.enemies[0].pos
 	game.phase = 2 # PAUSED
 	game._physics_process(1.0)
-	if game.enemy_pos != enemy_start:
+	if game.enemy_system.enemies[0].pos != enemy_start:
 		_fail("Enemy movement must stop while paused.")
 		return
 	game.phase = 1
 	game._tick_enemy(0.25)
-	if game.enemy_pos == enemy_start:
-		_fail("The enemy must patrol during active play.")
+	if game.enemy_system.enemies[0].pos == enemy_start:
+		_fail("The puff must roam during active play.")
 		return
-	game.player_pos = game.enemy_pos - Vector2(0.8, 0.0)
+	game.player_pos = game.enemy_system.enemies[0].pos - Vector2(0.8, 0.0)
 	game.facing = Vector2.RIGHT
 	game._unhandled_input(_key(KEY_SPACE))
 	if game.shots.is_empty():
 		_fail("Space must fire in active campaign gameplay instead of confirming a menu.")
 		return
 	game._tick_projectile(0.12)
-	if game.enemy_active:
+	if not game.enemy_system.enemies.is_empty():
 		_fail("A projectile should defeat the enemy.")
 		return
 	game.lives = game.RUN_LIVES
 	game._reset_board()
 	game.phase = 1
-	game.player_pos = game.enemy_pos
+	game.player_pos = game.enemy_system.enemies[0].pos
 	game._check_contact()
 	if game.phase != 6 or game.lives != 2: # HIT
 		_fail("Contact must cost one life and end the attempt.")
 		return
 	game._unhandled_input(_key(KEY_ENTER))
-	if game.phase != 1 or game.campaign_level != 1 or game.lives != 2 or not game.enemy_active:
+	if game.phase != 1 or game.campaign_level != 1 or game.lives != 2 or game.enemy_system.enemies.size() != 1:
 		_fail("Retry must restore the current stage while retaining deducted lives.")
 		return
 	game.remaining = game.level_time + 10.0
@@ -125,52 +127,53 @@ func _run() -> void:
 		return
 	game._load_campaign(2)
 	game.phase = 1
-	if game.rows[game.emitter_pos.y][game.emitter_pos.x] != "E" or game.spawned_enemy_active:
-		_fail("The emitter must be a separate, initially empty tile on stage three.")
+	var portal_cell: Vector2i = game.enemy_system.portals[0].cell
+	if game.rows[portal_cell.y][portal_cell.x] != "E" or game.enemy_system.enemies.size() != 1:
+		_fail("Stage three must start with one puff and a neutral portal.")
 		return
 	var dirty_before: int = game.dirty_count
-	game.player_pos = Vector2(game.emitter_pos) + Vector2(0.5, 0.5)
+	game.player_pos = Vector2(portal_cell) + Vector2(0.5, 0.5)
 	game._paint_overlap()
 	if game.dirty_count != dirty_before:
-		_fail("A non-paintable emitter must not count toward level completion.")
+		_fail("A portal must not count toward completion.")
 		return
 	game.player_pos = Vector2(1.5, 1.5)
-	game.phase = 2 # PAUSED
+	game.phase = 2
 	game._physics_process(10.0)
-	if game.spawned_enemy_active or game.spawn_timer != game.SPAWN_FIRST_DELAY:
-		_fail("The spawn timer must stop while paused.")
+	if game.enemy_system.enemies.size() != 1 or game.enemy_system.portals[0].remaining != 15.0:
+		_fail("Portal timer must stop while paused.")
 		return
 	game.phase = 1
-	game._physics_process(game.SPAWN_FIRST_DELAY)
-	if not game.spawned_enemy_active or game.phase != 1:
-		_fail("The emitter must spawn a roaming enemy after its warning delay.")
+	game._tick_spawner(15.0)
+	if game.enemy_system.enemies.size() != 2:
+		_fail("Portal must spawn after its interval.")
 		return
-	game.player_pos = game.spawned_enemy_pos - Vector2(0.8, 0.0)
+	var spawned: Vector2 = game.enemy_system.enemies[1].pos
+	game.player_pos = spawned - Vector2(0.8, 0.0)
 	game.facing = Vector2.RIGHT
 	game._fire()
 	game._tick_projectile(0.12)
-	if game.spawned_enemy_active or game.spawn_timer != game.SPAWN_RETRY_DELAY:
-		_fail("Shooting the roaming enemy must start its respawn timer.")
+	if game.enemy_system.enemies.size() != 1:
+		_fail("A spawned puff must die in one shot.")
 		return
-	game.player_pos = Vector2(1.5, 1.5)
-	game._physics_process(game.SPAWN_RETRY_DELAY)
-	if not game.spawned_enemy_active:
-		_fail("The roaming enemy must return after its respawn delay.")
+	game._tick_spawner(15.0)
+	if game.enemy_system.enemies.size() != 2:
+		_fail("Portal must continue spawning on its interval.")
 		return
-	game.player_pos = game.spawned_enemy_pos
+	game.player_pos = game.enemy_system.enemies[1].pos
 	game._check_contact()
-	if game.phase != 6 or game.lives != 1: # HIT
-		_fail("Touching the roaming enemy must cost one life.")
+	if game.phase != 6 or game.lives != 1:
+		_fail("Contact with spawned puff must cost one life.")
 		return
 	game._unhandled_input(_key(KEY_ENTER))
-	if game.phase != 1 or game.spawned_enemy_active or game.spawn_timer != game.SPAWN_FIRST_DELAY or game.remaining != game.level_time:
-		_fail("Retry must restart the emitter warning and level timer.")
+	if game.phase != 1 or game.enemy_system.enemies.size() != 1 or game.enemy_system.portals[0].remaining != 15.0 or game.remaining != game.level_time:
+		_fail("Retry must reset portal and level timer.")
 		return
-	game._tick_spawner(game.SPAWN_FIRST_DELAY)
-	game.player_pos = game.spawned_enemy_pos
+	game._tick_spawner(15.0)
+	game.player_pos = game.enemy_system.enemies[1].pos
 	game._check_contact()
-	if game.phase != 7 or game.lives != 0: # GAME_OVER
-		_fail("The third hit must end the run.")
+	if game.phase != 7 or game.lives != 0:
+		_fail("Third hit must end the run.")
 		return
 	game._unhandled_input(_key(KEY_ENTER))
 	if game.phase != 0:
@@ -192,8 +195,7 @@ func _run() -> void:
 		_fail("Pause must resume without restoring the board or granting a free restart.")
 		return
 	game.remaining = 0.01
-	game.enemy_active = true
-	game.enemy_pos = game.player_pos
+	game.enemy_system.enemies[0].pos = game.player_pos
 	game._physics_process(0.02)
 	game._check_contact()
 	game._lose_life(true)
@@ -205,8 +207,7 @@ func _run() -> void:
 		_fail("Timeout retry must reset the same level and retain deducted lives.")
 		return
 	game.phase = 3
-	game.enemy_active = true
-	game.enemy_pos = game.player_pos
+	game.enemy_system.enemies[0].pos = game.player_pos
 	game._check_contact()
 	if game.phase != 3 or game.lives != 2:
 		_fail("A committed victory cannot be overwritten by contact.")

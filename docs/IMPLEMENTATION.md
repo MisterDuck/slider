@@ -241,3 +241,7 @@ User confirmed diagonal corner bleed looks better and redirected work to gamepla
 
 ### Immediate level-one combat fixture
 User requested enemies spawn on the first level. Added one prototype patrol and one neutral portal inside the opening viewport; changed activation from stage index to presence of patrol start data. Both patrol lanes are unobstructed in the original fixture. Existing portal delays and enemy movement retained pending Phase 2; one formerly required tile is now a nonrequired portal. Generated maps remain static and enemy-free. Added first-spawn/retry and generated-isolation regression checks. Updated README and handoff. Godot execution pending.
+
+
+### Shadow Puff and enemy collection (2026-12-13)
+User manually verified prior level-one spawn/contact/shooting behavior. Replaced legacy patrol/roamer with a reusable enemy collection and data-driven preplaced puffs and portal definitions. Implemented eight-direction non-chasing 1.5 tiles/sec movement, 1–3s direction timers, swept wall checks and direction change on impact; one-hit health, overlap kills at first impact, contact and offscreen movement. Default 15s portal interval, 0.5s warning reservation, active cap 10, continuing spawn cadence independent of kills; warning pulse placeholder. Current pool is puff-only; weighted pool selection and five other AI types remain pending. Generated preview stays static. Existing test coverage adapted; new enemy smoke added. Godot execution unavailable. Handoff updated; no art or map geometry changes.

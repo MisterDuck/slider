@@ -3,6 +3,7 @@ extends Node2D
 
 const Generator = preload("res://scripts/level_generator.gd")
 const Rules = preload("res://scripts/tile_rules.gd")
+const EnemySystem = preload("res://scripts/enemy_system.gd")
 const ChameleonFrames = preload("res://art/chameleon/sprites/chameleon_frames.tres")
 const JungleArt = preload("res://art/jungle/jungle_renderer.gd")
 const JungleV2 = preload("res://art/jungle/v2/jungle_renderer.gd")
@@ -27,10 +28,6 @@ const VIEW_CELLS := 12
 const VIEW_ORIGIN := Vector2(128, 96)
 const CANVAS_SIZE := Vector2(1024, 896)
 const SPEED := 4.0 # Tile widths per second; initial estimate from the reference video.
-const ENEMY_SPEED := 1.5
-const SPAWN_SPEED := 1.2
-const SPAWN_FIRST_DELAY := 6.0
-const SPAWN_RETRY_DELAY := 12.0
 const TIME_PICKUP_SECONDS := 25.0
 const RUN_LIVES := 3
 const MAX_LIVES := 9
@@ -58,13 +55,13 @@ const MAP := [
 
 const LEVELS := [
 	{"width": 24, "walls": [Vector3i(17, 3, 3), Vector3i(18, 7, 2)], "time": 150.0,
-		"enemy_a": Vector2(6.5, 4.5), "enemy_b": Vector2(10.5, 4.5), "emitter": Vector2i(6, 9)},
+		"enemies": [{"kind": "puff", "pos": Vector2(6.5, 4.5)}], "portals": [{"cell": Vector2i(6, 9)}]},
 	{"width": 28, "walls": [Vector3i(17, 2, 3), Vector3i(20, 6, 4), Vector3i(16, 9, 3)],
 		"time": 200.0, "time_pickup": Vector2i(24, 1),
-		"enemy_a": Vector2(18.5, 4.5), "enemy_b": Vector2(23.5, 4.5)},
+		"enemies": [{"kind": "puff", "pos": Vector2(18.5, 4.5)}]},
 	{"width": 32, "walls": [Vector3i(16, 2, 4), Vector3i(22, 5, 5), Vector3i(17, 8, 3)],
 		"time": 240.0, "time_pickup": Vector2i(28, 4),
-		"enemy_a": Vector2(19.5, 7.5), "enemy_b": Vector2(26.5, 7.5), "emitter": Vector2i(22, 9)},
+		"enemies": [{"kind": "puff", "pos": Vector2(19.5, 7.5)}], "portals": [{"cell": Vector2i(22, 9)}]},
 ]
 const MENU := ["Handcrafted campaign", "Enter level code", "Generated: small", "Generated: medium", "Generated: large", "Play a seed"]
 const KEYPAD := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "DEL", "0", "PLAY"]
@@ -89,16 +86,10 @@ var campaign_level := 0
 var lives := RUN_LIVES
 var time_pickup_pos := Vector2i(-1, -1)
 var time_pickup_collected := false
-var enemy_active := false
-var enemy_pos := Vector2.ZERO
-var enemy_a := Vector2.ZERO
-var enemy_b := Vector2.ZERO
-var enemy_forward := true
-var emitter_pos := Vector2i(-1, -1)
-var spawn_timer := 0.0
-var spawned_enemy_active := false
-var spawned_enemy_pos := Vector2.ZERO
-var spawned_enemy_forward := true
+var enemy_system := EnemySystem.new()
+var enemy_definitions: Array = []
+var portal_definitions: Array = []
+var level_enemy_cap := EnemySystem.DEFAULT_CAP
 var shots: Array[Dictionary] = []
 var shot_cooldown := 0.0
 var player := Vector2i(1, 1)
@@ -204,13 +195,7 @@ func _reset_board() -> void:
 				dirty_count += 1
 	remaining = level_time
 	time_pickup_collected = false
-	enemy_active = preset < 0 and enemy_a != Vector2.ZERO
-	enemy_pos = enemy_a
-	enemy_forward = true
-	spawn_timer = SPAWN_FIRST_DELAY
-	spawned_enemy_active = false
-	spawned_enemy_pos = Vector2(emitter_pos) + Vector2(0.5, 0.5)
-	spawned_enemy_forward = true
+	enemy_system.reset(rows, enemy_definitions, portal_definitions, level_enemy_cap)
 	shots.clear()
 	shot_cooldown = 0.0
 	# The spawn cell is initially clean; subsequent visits never count twice.
@@ -259,8 +244,7 @@ func _paint_overlap(animate_fade: bool = true) -> void:
 				visual_fades[cell] = 0.0 if animate_fade else 1.0
 	if dirty_count == 0 and phase == Phase.PLAYING:
 		phase = Phase.WON
-		enemy_active = false
-		spawned_enemy_active = false
+		enemy_system.clear()
 		shots.clear()
 
 
@@ -490,9 +474,9 @@ func _load_campaign(index: int) -> void:
 	var level: Dictionary = LEVELS[index]
 	level_time = float(level.get("time", DEFAULT_LEVEL_TIME))
 	time_pickup_pos = level.get("time_pickup", Vector2i(-1, -1))
-	emitter_pos = level.get("emitter", Vector2i(-1, -1))
-	enemy_a = level.get("enemy_a", Vector2.ZERO)
-	enemy_b = level.get("enemy_b", Vector2.ZERO)
+	enemy_definitions = level.get("enemies", [])
+	portal_definitions = level.get("portals", [])
+	level_enemy_cap = int(level.get("enemy_cap", EnemySystem.DEFAULT_CAP))
 	rows = _build_campaign_rows(level)
 	_reset_board()
 
@@ -508,8 +492,8 @@ func _build_campaign_rows(level: Dictionary) -> Array[String]:
 	for wall: Vector3i in level.walls:
 		var row := built[wall.y]
 		built[wall.y] = row.substr(0, wall.x) + "#".repeat(wall.z) + row.substr(wall.x + wall.z)
-	if level.has("emitter"):
-		var emitter: Vector2i = level.emitter
+	for portal in level.get("portals", []):
+		var emitter: Vector2i = portal.cell
 		var emitter_row := built[emitter.y]
 		built[emitter.y] = emitter_row.substr(0, emitter.x) + "E" + emitter_row.substr(emitter.x + 1)
 	return built
@@ -526,7 +510,9 @@ func _load_generated(next_preset: int, next_seed: int) -> bool:
 	rows = result.rows
 	level_time = result.time
 	time_pickup_pos = Vector2i(-1, -1)
-	emitter_pos = Vector2i(-1, -1)
+	enemy_definitions = []
+	portal_definitions = []
+	level_enemy_cap = EnemySystem.DEFAULT_CAP
 	_reset_board()
 	return true
 
@@ -635,13 +621,7 @@ func _tick_projectile(delta: float) -> void:
 				spent = true
 				break
 			position = candidate
-			if enemy_active and enemy_pos.x >= visible_left and enemy_pos.x < visible_right and enemy_pos.y >= 0.0 and enemy_pos.y < VIEW_CELLS and position.distance_to(enemy_pos) <= 0.42:
-				enemy_active = false
-				spent = true
-				break
-			if spawned_enemy_active and spawned_enemy_pos.x >= visible_left and spawned_enemy_pos.x < visible_right and spawned_enemy_pos.y >= 0.0 and spawned_enemy_pos.y < VIEW_CELLS and position.distance_to(spawned_enemy_pos) <= 0.42:
-				spawned_enemy_active = false
-				spawn_timer = SPAWN_RETRY_DELAY
+			if enemy_system.hit_at(position, visible_left, visible_right, VIEW_CELLS) > 0:
 				spent = true
 				break
 			distance -= step_size
@@ -653,29 +633,16 @@ func _tick_projectile(delta: float) -> void:
 
 
 func _tick_enemy(delta: float) -> void:
-	if not enemy_active:
+	if phase != Phase.PLAYING:
 		return
-	var target := enemy_b if enemy_forward else enemy_a
-	enemy_pos = enemy_pos.move_toward(target, ENEMY_SPEED * delta)
-	if enemy_pos.distance_to(target) < 0.001:
-		enemy_forward = not enemy_forward
+	enemy_system.tick_enemies(rows, delta)
 	queue_redraw()
 
 
 func _tick_spawner(delta: float) -> void:
-	if preset >= 0 or emitter_pos.x < 0:
+	if phase != Phase.PLAYING:
 		return
-	if not spawned_enemy_active:
-		spawn_timer = maxf(0.0, spawn_timer - delta)
-		if spawn_timer <= 0.0:
-			spawned_enemy_active = true
-			spawned_enemy_pos = Vector2(emitter_pos) + Vector2(0.5, 0.5)
-			spawned_enemy_forward = true
-	else:
-		var target_x := float(emitter_pos.x + (6 if spawned_enemy_forward else -2)) + 0.5
-		spawned_enemy_pos.x = move_toward(spawned_enemy_pos.x, target_x, SPAWN_SPEED * delta)
-		if absf(spawned_enemy_pos.x - target_x) < 0.001:
-			spawned_enemy_forward = not spawned_enemy_forward
+	enemy_system.tick_portals(rows, delta)
 	queue_redraw()
 
 
@@ -692,7 +659,7 @@ func _lose_life(timed_out: bool = false) -> void:
 func _check_contact() -> void:
 	if phase != Phase.PLAYING:
 		return
-	if (enemy_active and player_pos.distance_to(enemy_pos) <= 0.52) or (spawned_enemy_active and player_pos.distance_to(spawned_enemy_pos) <= 0.52):
+	if enemy_system.touches(player_pos):
 		_lose_life()
 
 
@@ -722,8 +689,6 @@ func _update_hud() -> void:
 		Phase.PLAYING:
 			if preset < 0:
 				hud.text = "Level: %d/%d   Dirty: %d   Time: %d   Lives: %d\nMove: WASD/Stick   Fire: Space/A   Pause: Esc/Start" % [campaign_level + 1, LEVELS.size(), dirty_count, ceili(remaining), lives]
-				if emitter_pos.x >= 0 and not spawned_enemy_active:
-					hud.text = "Level: %d/%d   Dirty: %d   Time: %d   Lives: %d\nSpawn in: %d   Fire: Space/A   Pause: Esc/Start" % [campaign_level + 1, LEVELS.size(), dirty_count, ceili(remaining), lives, ceili(spawn_timer)]
 			else:
 				hud.text = "Dirty: %d   Time: %d   Seed: %d v%d\nWASD / Arrows / Stick / D-pad    Esc / Start: pause" % [dirty_count, ceili(remaining), seed, Generator.VERSION]
 		Phase.PAUSED:
@@ -797,7 +762,9 @@ func _draw() -> void:
 				var hole_center := VIEW_ORIGIN + (Vector2(cell) + Vector2(0.5, 0.5)) * CELL - Vector2(camera_x, 0)
 				if viewport.has_point(hole_center):
 					draw_circle(hole_center, CELL * 0.30, Color("#100d1b"))
-					draw_arc(hole_center, CELL * 0.32, 0.0, TAU, 16, Color("#927bc7"), 2.0)
+					var warning := enemy_system.portal_warning(cell)
+					var ring := Color("#927bc7").lerp(Color("#f5b5ff"), warning)
+					draw_arc(hole_center, CELL * (0.32 + 0.05 * warning), 0.0, TAU, 16, ring, 2.0 + 2.0 * warning)
 			else:
 				var fade: float = visual_fades.get(cell, 0.0) if clean_cells.has(cell) else 0.0
 				draw_rect(rect, Color("#727a71").lerp(Color("#49945c"), fade))
@@ -825,17 +792,13 @@ func _draw() -> void:
 		if viewport.has_point(clock_center):
 			draw_circle(clock_center, CELL * 0.22, Color("#73e5ec"))
 			draw_line(clock_center, clock_center + Vector2(0, -CELL * 0.14), Color("#123d51"), 2.0)
-	if enemy_active:
-		var foe_center := VIEW_ORIGIN + enemy_pos * CELL - Vector2(camera_x, 0)
+	for enemy in enemy_system.enemies:
+		var foe_center := VIEW_ORIGIN + Vector2(enemy.pos) * CELL - Vector2(camera_x, 0)
 		if viewport.has_point(foe_center):
-			draw_circle(foe_center, CELL * 0.30, Color("#ac77e5"))
-			draw_arc(foe_center, CELL * 0.24, 0.0, TAU, 16, Color("#4b225e"), 2.0)
-	if spawned_enemy_active:
-		var roaming_center := VIEW_ORIGIN + spawned_enemy_pos * CELL - Vector2(camera_x, 0)
-		if viewport.has_point(roaming_center):
-			draw_circle(roaming_center, CELL * 0.25, Color("#382b50"))
-			draw_circle(roaming_center + Vector2(-5, -2), 2.5, Color("#ffeca8"))
-			draw_circle(roaming_center + Vector2(5, -2), 2.5, Color("#ffeca8"))
+			# Temporary readable puff silhouette; production pixel art comes later.
+			draw_circle(foe_center, CELL * 0.25, Color("#382b50"))
+			draw_circle(foe_center + Vector2(-5, -2), 2.5, Color("#ffeca8"))
+			draw_circle(foe_center + Vector2(5, -2), 2.5, Color("#ffeca8"))
 	for shot in shots:
 		var projectile := VIEW_ORIGIN + Vector2(shot.pos) * CELL - Vector2(camera_x, 0)
 		if viewport.has_point(projectile):
