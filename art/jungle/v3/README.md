@@ -1,5 +1,7 @@
 # Tropical Jungle v3 — object variety, mascot and split HUD
 
+> The current default is [v4 environmental polish](../v4/README.md), which retains the v3 interior objects and animated mascot. This guide records the comparison version.
+
 Draft visual iteration based on the user's running v2 screenshot. The 32px source / 64px display grid and 12×12 visible area are unchanged. No new gameplay mechanics or layout edits.
 
 ![Asset preview](preview.png)

@@ -58,7 +58,11 @@ godot --headless --path . --script res://tests/generator_smoke.gd
 
 The old tests explicitly check score, fixed clocks, old spawner cadence, fixed map height and timeout Phase.LOST; baseline tests are not assertions of final design. Replace obsolete expectations in the phase that changes them, without deleting valid regression coverage. Existing test coverage includes overlap/fades/collision, normalized diagonals, pause, completion, camera bounds, campaign retry/game over, code validation, projectile speed/cooldown/viewport, 96 deterministic generated maps and seed entry. These are test scripts observed in the repo; not tests run by this audit.
 
-## Artwork progress — jungle v3 visual slice
+## Artwork progress — jungle v4 polish
+
+User reviewed the running v3 screenshot; retained its ground, interior obstacles, mascot and HUD arrangement. V4 adds dense ambient jungle margins, connected four-cell perimeter vegetation, a subtle pixel contact shadow and original 5×7 bitmap HUD lettering. All 98,304 newly committed asset pixels matched the editable source; engine import and runtime smoke tests still need local execution. [V4 guide and comparison switch](../art/jungle/v4/README.md). No gameplay, map, collision, camera or viewport changes. Move on to core gameplay cleanup and special terrain after review; no endless art-redesign loop.
+
+## Artwork progress — jungle v3 visual slice (historical)
 
 After the user's running v2 screenshot review, v3 retains the approved 32px floor and 64px/12×12 presentation, adds eight standalone jungle obstacle designs and four-cell border panels, and replaces the enlarged legacy character with a provisional 24-frame native mascot atlas. The split active HUD now shows level/time/lives, remaining tiles and a basic weapon icon, no visible score. Existing score state is still present internally pending Phase 1 cleanup; no fake effects or unimplemented gameplay. [Integration and comparison guide](../art/jungle/v3/README.md). Verified 106,496 committed pixels, matched palette pairs and 24 distinct frames; Godot test execution and user visual approval remain pending. The user previously verified v2 running in Godot.
 
