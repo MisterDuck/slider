@@ -13,7 +13,8 @@ static func roll(cell: Vector2i, art_seed: int, salt: int, limit: int) -> int:
 	# The seed and world cell are sufficient to reconstruct placement.
 	# All arithmetic remains integer, independent of camera and frame order.
 	var value: int = cell.x * 73856093 ^ cell.y * 19349663 ^ art_seed * 83492791 ^ salt * 2654435761
-	value = (value ^ (value >> 13)) * 1274126177
+	# Bound the mixed value before multiplying to avoid signed 64-bit overflow.
+	value = ((value ^ (value >> 13)) & 0x7fffffff) * 1274126177
 	value = value ^ (value >> 16)
 	return posmod(value, limit)
 
