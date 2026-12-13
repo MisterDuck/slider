@@ -1,0 +1,73 @@
+extends SceneTree
+const Art = preload("res://art/jungle/living_floor/organic_renderer.gd")
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var rows: Array[String] = ["#####", "#...#", "#...#", "#...#", "#####"]
+	var center := Vector2i(2, 2)
+	var clean := {center: true}
+	var fades := {center: 1.0}
+	if Art.join_key(rows, clean, fades, center) != 0:
+		_fail("Isolated restored tile must have all exposed edges.")
+		return
+	var key := Art.join_key(rows, clean, fades, center)
+	if Art.mask_alpha(center, Vector2i(0, 16), key) > 0.01 or Art.mask_alpha(center, Vector2i(16, 16), key) < 0.99:
+		_fail("Isolated cell must have a colored center and irregular gray margin.")
+		return
+	var right := center + Vector2i.RIGHT
+	clean[right] = true
+	fades[right] = 1.0
+	key = Art.join_key(rows, clean, fades, center)
+	if Art.mask_alpha(center, Vector2i(31, 16), key) < 0.99:
+		_fail("Restored neighbor must join the shared edge.")
+		return
+	fades[right] = 0.5
+	var partial_key := Art.join_key(rows, clean, fades, center)
+	if ((partial_key >> 2) & 3) != 1:
+		_fail("Neighbor edge closure must follow its visual fade.")
+		return
+	for d in Art.DIRS:
+		clean[center + d] = true
+		fades[center + d] = 1.0
+	key = Art.join_key(rows, clean, fades, center)
+	if key != 65535:
+		_fail("Fully surrounded cell must have every edge joined.")
+		return
+	for y in range(32):
+		for x in range(32):
+			if Art.mask_alpha(center, Vector2i(x, y), key) != 1.0:
+				_fail("Fully restored neighborhood must leave no gray seams.")
+				return
+	var seen := {}
+	for y in range(-3, 4):
+		for x in range(-3, 4):
+			var material := Art.material_column(Vector2i(x, y))
+			if material == 2:
+				_fail("Brown earth must not be selected for jungle.")
+				return
+			seen[material] = true
+	if seen.size() != 4 or Art.mirrored_pixel(95) != Art.mirrored_pixel(96) or Art.mirrored_pixel(191) != Art.mirrored_pixel(192):
+		_fail("Expected four materials and mirrored texture continuity.")
+		return
+	var renderer := Art.new()
+	var base := renderer._base_for(center)
+	var image: Image = base["gray"].get_image()
+	for y in range(32):
+		for x in range(32):
+			var p := image.get_pixel(x, y)
+			if absf(p.r - p.g) > 0.004 or absf(p.g - p.b) > 0.004:
+				_fail("Unrestored floor blend must remain grayscale.")
+				return
+	if renderer._masked_for(center, base, 65535) != base["live"]:
+		_fail("Fully joined cell should reuse its unmasked live texture.")
+		return
+	print("PASS: no dirt, blended floor, irregular masks, neighbor fade and full restoration closure")
+	quit(0)
+
+
+func _fail(reason: String) -> void:
+	push_error(reason)
+	quit(1)

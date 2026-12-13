@@ -1,0 +1,12 @@
+# Organic jungle floor — blended materials and joining restoration
+
+The user requested removal of brown dirt, softer transitions between floor materials, and non-square restoration that joins when adjacent cells are completed.
+
+- Active jungle floor uses only mossy stone, grass, roots/leaf litter and flowering ground. The old dirt column is retained solely in the historical comparison atlas.
+- A continuous, gently distorted world-pixel blend selects between material compositions. Mirrored sampling avoids abrupt wrap seams. It blends independently drawn dormant and restored textures, retaining grayscale before restoration and natural colors/new growth after.
+- Each restored cell has a ragged, shallow 2–6px native margin facing unfinished required neighbors. The shared edge fills as the neighbor's existing fade advances (three visual join steps). Concave diagonal gaps close when the diagonal neighbor restores. At full restoration, every cell is fully colored, without grid-shaped gray seams. The center of an unfinished cell is never colored by a neighbor. Walls and portals are treated as closed boundaries.
+- Logical square collision, overlap threshold, required-cell count, countdown, layout, RNG and movement are unchanged. Existing border/blocker art and edge decorations remain. No white corner markers.
+- The renderer caches the grayscale and living images by world cell, with one current masked texture per cell. The cache is bounded; full masks reuse the base texture. First-time texture construction is lazy, so local performance needs checking on the large generated map. Neighbor join steps are visual only, not additional objectives.
+- Set USE_ORGANIC_FLOOR false in scripts/graybox.gd to compare the previous living floor. USE_LIVING_FLOOR false retains the older v6 comparison. 
+
+After importing in Godot, run tests/jungle_organic_floor_smoke.gd and previous smoke tests. Check isolated painted tiles, horizontal/vertical joins, 2×2 areas, an unfinished hole surrounded by restored tiles, victory, retry and horizontal scrolling. Verify material boundaries and performance in the actual game. No Godot runtime available here; tests are added but not executed.

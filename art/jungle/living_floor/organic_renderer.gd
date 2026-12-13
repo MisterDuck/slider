@@ -1,0 +1,160 @@
+extends RefCounted
+## Organic visual restoration. The logical board is never modified here.
+const V3 = preload("res://art/jungle/v3/jungle_renderer.gd")
+const ATLAS: Texture2D = preload("res://art/jungle/living_floor/materials.png")
+const MATERIAL_COLUMNS: Array[int] = [0, 1, 3, 4] # no brown earth column
+const DIRS: Array[Vector2i] = [
+	Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN,
+	Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]
+const NATIVE := 32
+const PATCH := 96
+const JOIN_STEPS := 3
+const CACHE_LIMIT := 1536
+
+var atlas_image: Image
+var base_cache: Dictionary = {}
+var edge_cache: Dictionary = {}
+
+
+static func material_column(anchor: Vector2i) -> int:
+	return MATERIAL_COLUMNS[posmod(anchor.x + anchor.y * 2, MATERIAL_COLUMNS.size())]
+
+
+static func mirrored_pixel(value: int) -> int:
+	var u := posmod(value, PATCH * 2)
+	return u if u < PATCH else PATCH * 2 - 1 - u
+
+
+static func tile_at(rows: Array[String], cell: Vector2i) -> String:
+	if cell.y < 0 or cell.y >= rows.size() or cell.x < 0 or cell.x >= rows[cell.y].length():
+		return ""
+	return rows[cell.y][cell.x]
+
+
+static func join_level(rows: Array[String], clean: Dictionary, fades: Dictionary, cell: Vector2i) -> int:
+	# Walls and other non-required cells don't leave gray gaps along their edges.
+	# Unrestored floor never receives color from a restored neighbor.
+	if tile_at(rows, cell) != ".":
+		return JOIN_STEPS
+	if not clean.has(cell):
+		return 0
+	return clampi(floori(float(fades.get(cell, 0.0)) * JOIN_STEPS + 0.0001), 0, JOIN_STEPS)
+
+
+static func join_key(rows: Array[String], clean: Dictionary, fades: Dictionary, cell: Vector2i) -> int:
+	var key := 0
+	for i in range(DIRS.size()):
+		key |= join_level(rows, clean, fades, cell + DIRS[i]) << (i * 2)
+	return key
+
+
+static func edge_margin(along: int, world_along: int, phase: float, level: int) -> float:
+	# Slow, irregular 2-6px lobes rather than straight insets. Native pixel detail.
+	var irregular := 3.7 + 1.1 * sin(float(world_along) * 0.55 + phase) + 0.9 * sin(float(along) * 1.31 + phase * 1.7)
+	return maxf(0.0, irregular * float(JOIN_STEPS - level) / JOIN_STEPS)
+
+
+static func edge_alpha(distance: float, margin: float) -> float:
+	if margin <= 0.0:
+		return 1.0
+	return smoothstep(maxf(0.0, margin - 0.65), margin + 0.65, distance)
+
+
+static func mask_alpha(cell: Vector2i, pixel: Vector2i, key: int) -> float:
+	var phase := float(V3.variant(cell, 101)) * 0.19
+	var x := float(pixel.x) + 0.5
+	var y := float(pixel.y) + 0.5
+	var l := key & 3
+	var r := (key >> 2) & 3
+	var t := (key >> 4) & 3
+	var b := (key >> 6) & 3
+	var alpha := edge_alpha(x, edge_margin(pixel.y, cell.y * NATIVE + pixel.y, phase, l))
+	alpha = minf(alpha, edge_alpha(NATIVE - x, edge_margin(pixel.y, cell.y * NATIVE + pixel.y, phase + 1.7, r)))
+	alpha = minf(alpha, edge_alpha(y, edge_margin(pixel.x, cell.x * NATIVE + pixel.x, phase + 3.2, t)))
+	alpha = minf(alpha, edge_alpha(NATIVE - y, edge_margin(pixel.x, cell.x * NATIVE + pixel.x, phase + 4.1, b)))
+	# A diagonal gray cell can leave a small concave notch at a four-cell
+	# intersection. Once that neighbor fills, the notch closes as well.
+	var corners := [x + y, NATIVE - x + y, x + NATIVE - y, 2.0 * NATIVE - x - y]
+	var sides := [mini(l, t), mini(r, t), mini(l, b), mini(r, b)]
+	for i in range(4):
+		var level := (key >> ((i + 4) * 2)) & 3
+		if int(sides[i]) == JOIN_STEPS:
+			var width := 4.5 * float(JOIN_STEPS - level) / JOIN_STEPS
+			alpha = minf(alpha, edge_alpha(float(corners[i]), width))
+	return alpha
+
+
+func _material_pixel(anchor: Vector2i, p: Vector2i, live: bool) -> Color:
+	var column := material_column(anchor)
+	var variant := V3.variant(anchor, 2)
+	var sx := column * PATCH + mirrored_pixel(p.x)
+	var sy := variant * PATCH + mirrored_pixel(p.y) + (192 if live else 0)
+	return atlas_image.get_pixel(sx, sy)
+
+
+func _base_for(cell: Vector2i) -> Dictionary:
+	if base_cache.has(cell):
+		return base_cache[cell]
+	if atlas_image == null:
+		atlas_image = ATLAS.get_image()
+	if base_cache.size() >= CACHE_LIMIT:
+		base_cache.clear()
+		edge_cache.clear()
+	var gray := Image.create(NATIVE, NATIVE, false, Image.FORMAT_RGBA8)
+	var living := Image.create(NATIVE, NATIVE, false, Image.FORMAT_RGBA8)
+	for y in range(NATIVE):
+		for x in range(NATIVE):
+			var p := cell * NATIVE + Vector2i(x, y)
+			# A continuous world-pixel field, distorted by low-frequency waves.
+			# Its narrow smooth transition bands cross cell boundaries and do
+			# not depend on the current cell's restoration or camera position.
+			var u := (float(p.x) + 0.5) / PATCH - 0.5 + 0.22 * sin(float(p.y) * 0.037) + 0.08 * sin(float(p.y) * 0.091 + 1.0)
+			var v := (float(p.y) + 0.5) / PATCH - 0.5 + 0.22 * sin(float(p.x) * 0.032 + 0.9) + 0.08 * sin(float(p.x) * 0.087)
+			var a := Vector2i(floori(u), floori(v))
+			var tx := smoothstep(0.32, 0.68, u - floorf(u))
+			var ty := smoothstep(0.32, 0.68, v - floorf(v))
+			for state in range(2):
+				var live := state == 1
+				var c00 := _material_pixel(a, p, live)
+				var c10 := _material_pixel(a + Vector2i.RIGHT, p, live)
+				var c01 := _material_pixel(a + Vector2i.DOWN, p, live)
+				var c11 := _material_pixel(a + Vector2i(1, 1), p, live)
+				var color := c00.lerp(c10, tx).lerp(c01.lerp(c11, tx), ty)
+				if live:
+					living.set_pixel(x, y, color)
+				else:
+					gray.set_pixel(x, y, color)
+	var result := {"gray": ImageTexture.create_from_image(gray), "live": ImageTexture.create_from_image(living), "image": living}
+	base_cache[cell] = result
+	return result
+
+
+func _masked_for(cell: Vector2i, base: Dictionary, key: int) -> Texture2D:
+	if key == 65535:
+		return base["live"]
+	if edge_cache.has(cell) and int(edge_cache[cell]["key"]) == key:
+		return edge_cache[cell]["texture"]
+	var img: Image = base["image"].duplicate()
+	for y in range(NATIVE):
+		for x in range(NATIVE):
+			var color := img.get_pixel(x, y)
+			color.a = mask_alpha(cell, Vector2i(x, y), key)
+			img.set_pixel(x, y, color)
+	var tex := ImageTexture.create_from_image(img)
+	# One current edge texture per cell, not all 65536 possible masks.
+	edge_cache[cell] = {"key": key, "texture": tex}
+	return tex
+
+
+func draw_floor(canvas: CanvasItem, rows: Array[String], clean: Dictionary, fades: Dictionary, cell: Vector2i, dest: Rect2, viewport: Rect2, fade: float) -> void:
+	var clipped := dest.intersection(viewport)
+	if not clipped.has_area():
+		return
+	var base := _base_for(cell)
+	var src := V3.source_rect(Vector2.ZERO, dest, clipped)
+	var amount := clampf(fade, 0.0, 1.0)
+	var key := join_key(rows, clean, fades, cell) if amount > 0.0 else 0
+	if amount < 1.0 or key != 65535:
+		canvas.draw_texture_rect_region(base["gray"], clipped, src, Color.WHITE, false, true)
+	if amount > 0.0:
+		canvas.draw_texture_rect_region(_masked_for(cell, base, key), clipped, src, Color(1.0, 1.0, 1.0, amount), false, true)

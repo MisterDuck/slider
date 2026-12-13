@@ -58,7 +58,11 @@ godot --headless --path . --script res://tests/generator_smoke.gd
 
 The old tests explicitly check score, fixed clocks, old spawner cadence, fixed map height and timeout Phase.LOST; baseline tests are not assertions of final design. Replace obsolete expectations in the phase that changes them, without deleting valid regression coverage. Existing test coverage includes overlap/fades/collision, normalized diagonals, pause, completion, camera bounds, campaign retry/game over, code validation, projectile speed/cooldown/viewport, 96 deterministic generated maps and seed entry. These are test scripts observed in the repo; not tests run by this audit.
 
-## Artwork progress — living jungle floor
+## Artwork progress — organic floor joins
+
+User requested no brown dirt, blended material boundaries and irregular restoration edges that join as neighbors restore. [Organic floor renderer](../art/jungle/living_floor/ORGANIC.md) uses four materials, continuous world-space sampling, cached per-cell textures and neighbor-aware masks. Previous floor remains a comparison. No gameplay changes; runtime tests and performance review pending.
+
+## Artwork progress — living jungle floor (historical)
 
 User requested multiple distinct floor materials and more than a hue change. New [living floor pack](../art/jungle/living_floor/README.md) adds five cosmetic families, two 3×3 compositions each, independently drawn grayscale dormant and natural-color restored artwork with new vegetation. Stable irregular regional mapping, independent tile fades, no gameplay changes. V6 floor remains a comparison; runtime verification and visual approval pending.
 

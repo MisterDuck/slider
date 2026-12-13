@@ -9,6 +9,8 @@ const JungleV2 = preload("res://art/jungle/v2/jungle_renderer.gd")
 const JungleV3 = preload("res://art/jungle/v3/jungle_renderer.gd")
 const JungleV4 = preload("res://art/jungle/v4/jungle_polish.gd")
 const JungleFloor = preload("res://art/jungle/floor_v5/connected_renderer.gd")
+const OrganicFloor = preload("res://art/jungle/living_floor/organic_renderer.gd")
+const USE_ORGANIC_FLOOR := true # blended materials and neighbor-aware restoration
 const USE_CONNECTED_JUNGLE := true # floor, connected blockers and cross-edge scenery
 const USE_JUNGLE_V4 := true # backdrop, connected boundaries, pixel shadows and HUD
 const MascotV3 = preload("res://art/jungle/v3/chameleon_frames.tres")
@@ -102,6 +104,7 @@ var player_pos := Vector2(1.5, 1.5)
 var facing := Vector2.RIGHT
 var clean_cells: Dictionary = {}
 var visual_fades: Dictionary = {}
+var organic_floor := OrganicFloor.new()
 var scenery_fade := 0.0
 var dirty_count := 0
 var remaining := START_TIME
@@ -722,7 +725,10 @@ func _draw() -> void:
 						else:
 							JungleV3.draw_wall(self, rows, cell, tile_rect, viewport, tile_fade)
 					elif USE_CONNECTED_JUNGLE and not is_wall:
-						JungleFloor.draw_floor(self, rows, cell, tile_rect, viewport, tile_fade)
+						if USE_ORGANIC_FLOOR and JungleFloor.USE_LIVING_FLOOR:
+							organic_floor.draw_floor(self, rows, clean_cells, visual_fades, cell, tile_rect, viewport, tile_fade)
+						else:
+							JungleFloor.draw_floor(self, rows, cell, tile_rect, viewport, tile_fade)
 					else:
 						JungleV2.draw_base(self, cell, tile_rect, viewport, is_wall, tile_fade)
 				else:
