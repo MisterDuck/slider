@@ -23,6 +23,7 @@ func _run() -> void:
 		var route: Array[Vector2i] = []
 		var visited: Dictionary = {}
 		_build_route(game.rows, game.player, visited, route)
+		var expected_score: int = game.score_at_level_start + (game.dirty_count + 1) * game.TILE_POINTS
 		if game.rows.size() != game.VIEW_CELLS or game.rows[0].length() <= game.VIEW_CELLS:
 			_fail("Campaign stages must be wide and fit the fixed-height viewport.")
 			return
@@ -43,21 +44,21 @@ func _run() -> void:
 		if game.dirty_count != 0 or game.phase != 3:
 			_fail("Campaign level %d has unreachable dirty tiles." % [level_index + 1])
 			return
-		if not game.pickup_collected:
-			_fail("The pickup in campaign level %d was not reachable." % [level_index + 1])
+		if game.score < expected_score:
+			_fail("Restored tiles in campaign level %d must award points." % [level_index + 1])
 			return
 	game.score = 0
 	game._load_campaign(0)
 	game.phase = 1
-	game.player_pos = Vector2(game.pickup_pos) + Vector2(0.5, 0.5)
-	game._collect_pickup()
-	game._collect_pickup()
-	if game.score != 100:
-		_fail("The pickup must award points only once.")
+	game._move(Vector2.RIGHT, 1.0)
+	game._move(Vector2.LEFT, 1.0)
+	game._move(Vector2.RIGHT, 1.0)
+	if game.score != 2 * game.TILE_POINTS:
+		_fail("Restoring a tile must score once; repeated crossing must not farm points.")
 		return
 	game.phase = 3 # WON
 	game._unhandled_input(_key(KEY_ENTER))
-	if game.campaign_level != 1 or game.phase != 1 or game.score != 100 or not game.enemy_active:
+	if game.campaign_level != 1 or game.phase != 1 or game.score != 3 * game.TILE_POINTS or not game.enemy_active:
 		_fail("Winning level one must advance with score intact.")
 		return
 	var enemy_start: Vector2 = game.enemy_pos
@@ -78,18 +79,18 @@ func _run() -> void:
 		_fail("Space must fire in active campaign gameplay instead of confirming a menu.")
 		return
 	game._tick_projectile(0.12)
-	if game.enemy_active or game.score != 150:
+	if game.enemy_active or game.score != 3 * game.TILE_POINTS + 50:
 		_fail("A projectile should defeat the enemy and award points.")
 		return
 	game._reset_board()
 	game.phase = 1
 	game.player_pos = game.enemy_pos
 	game._check_contact()
-	if game.phase != 6: # HIT
-		_fail("Contact with the enemy must end the attempt.")
+	if game.phase != 6 or game.lives != 2: # HIT
+		_fail("Contact must cost one life and end the attempt.")
 		return
 	game._unhandled_input(_key(KEY_ENTER))
-	if game.phase != 1 or game.campaign_level != 1 or game.score != 100 or not game.enemy_active:
+	if game.phase != 1 or game.campaign_level != 1 or game.score != 3 * game.TILE_POINTS or not game.enemy_active:
 		_fail("Retry must restore the current stage and its starting score.")
 		return
 	game.remaining = 5.0
@@ -135,14 +136,29 @@ func _run() -> void:
 		return
 	game.player_pos = game.spawned_enemy_pos
 	game._check_contact()
-	if game.phase != 6: # HIT
-		_fail("Touching the roaming enemy must end the attempt.")
+	if game.phase != 6 or game.lives != 1: # HIT
+		_fail("Touching the roaming enemy must cost one life.")
 		return
 	game._unhandled_input(_key(KEY_ENTER))
 	if game.phase != 1 or game.spawned_enemy_active or game.spawn_timer != game.SPAWN_FIRST_DELAY or game.remaining != game.level_time:
 		_fail("Retry must restart the emitter warning and level timer.")
 		return
-	print("PASS: 3 campaign maps, score/time pickups, patrol, spawner, shot, retry")
+	game._tick_spawner(game.SPAWN_FIRST_DELAY)
+	game.player_pos = game.spawned_enemy_pos
+	game._check_contact()
+	if game.phase != 7 or game.lives != 0: # GAME_OVER
+		_fail("The third hit must end the run.")
+		return
+	game._unhandled_input(_key(KEY_ENTER))
+	if game.phase != 0:
+		_fail("Game over must return to the title, not silently retry.")
+		return
+	game.menu_index = 0
+	game._unhandled_input(_key(KEY_ENTER))
+	if game.phase != 1 or game.lives != game.RUN_LIVES or game.campaign_level != 0:
+		_fail("Starting a new run must restore all three lives at level one.")
+		return
+	print("PASS: 3 campaign maps, tile scoring/time pickup, spawner, three-life game over")
 	quit(0)
 
 

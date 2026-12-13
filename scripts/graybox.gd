@@ -13,6 +13,8 @@ const SPAWN_SPEED := 1.2
 const SPAWN_FIRST_DELAY := 6.0
 const SPAWN_RETRY_DELAY := 12.0
 const TIME_PICKUP_SECONDS := 25.0
+const TILE_POINTS := 10 # Prototype balance; final values still need approval.
+const RUN_LIVES := 3
 const SHOT_SPEED := 9.0
 const SHOT_COOLDOWN := 0.35
 const SHOT_LIFETIME := 0.9
@@ -33,17 +35,17 @@ const MAP := [
 ]
 
 const LEVELS := [
-	{"width": 24, "walls": [Vector3i(17, 3, 3), Vector3i(18, 7, 2)], "time": 150.0, "pickup": Vector2i(20, 4)},
+	{"width": 24, "walls": [Vector3i(17, 3, 3), Vector3i(18, 7, 2)], "time": 150.0},
 	{"width": 28, "walls": [Vector3i(17, 2, 3), Vector3i(20, 6, 4), Vector3i(16, 9, 3)],
-		"time": 200.0, "pickup": Vector2i(24, 8), "time_pickup": Vector2i(24, 1),
+		"time": 200.0, "time_pickup": Vector2i(24, 1),
 		"enemy_a": Vector2(18.5, 4.5), "enemy_b": Vector2(23.5, 4.5)},
 	{"width": 32, "walls": [Vector3i(16, 2, 4), Vector3i(22, 5, 5), Vector3i(17, 8, 3)],
-		"time": 240.0, "pickup": Vector2i(26, 2), "time_pickup": Vector2i(28, 4),
+		"time": 240.0, "time_pickup": Vector2i(28, 4),
 		"enemy_a": Vector2(19.5, 7.5), "enemy_b": Vector2(26.5, 7.5), "emitter": Vector2i(22, 9)},
 ]
 const MENU := ["Handcrafted campaign", "Generated: small", "Generated: medium", "Generated: large", "Play a seed"]
 const KEYPAD := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "DEL", "0", "PLAY"]
-enum Phase { TITLE, PLAYING, PAUSED, WON, LOST, SEED_ENTRY, HIT }
+enum Phase { TITLE, PLAYING, PAUSED, WON, LOST, SEED_ENTRY, HIT, GAME_OVER }
 
 var phase: Phase = Phase.TITLE
 var menu_index := 0
@@ -56,10 +58,9 @@ var seed := 0
 var rows: Array[String] = []
 var level_time := START_TIME
 var campaign_level := 0
+var lives := RUN_LIVES
 var score := 0
 var score_at_level_start := 0
-var pickup_pos := Vector2i(-1, -1)
-var pickup_collected := false
 var time_pickup_pos := Vector2i(-1, -1)
 var time_pickup_collected := false
 var enemy_active := false
@@ -164,7 +165,6 @@ func _reset_board() -> void:
 				dirty_count += 1
 	remaining = level_time
 	score = score_at_level_start
-	pickup_collected = false
 	time_pickup_collected = false
 	enemy_active = preset < 0 and campaign_level > 0
 	enemy_pos = enemy_a
@@ -181,8 +181,13 @@ func _reset_board() -> void:
 
 
 func _paint_overlap() -> void:
-	dirty_count -= Rules.paint_overlaps(rows, player_pos, clean_cells)
+	var painted := Rules.paint_overlaps(rows, player_pos, clean_cells)
+	dirty_count -= painted
+	if preset < 0:
+		score += painted * TILE_POINTS
 	if dirty_count == 0 and phase == Phase.PLAYING:
+		if preset < 0:
+			score += ceili(remaining) # Provisional level-end time bonus, once per clear.
 		phase = Phase.WON
 
 
@@ -209,6 +214,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				keypad_index = 0
 				phase = Phase.SEED_ENTRY
 			elif menu_index == 0:
+				lives = RUN_LIVES
 				score = 0
 				score_at_level_start = 0
 				_load_campaign(0)
@@ -231,6 +237,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_update_hud()
 			queue_redraw()
 			get_viewport().set_input_as_handled()
+		elif phase == Phase.GAME_OVER:
+			phase = Phase.TITLE
+			_update_hud()
+			queue_redraw()
+			get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("pause") and not event.is_echo():
 		if phase == Phase.PLAYING:
 			phase = Phase.PAUSED
@@ -249,7 +260,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			queue_redraw()
 			get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("back") and not event.is_echo():
-		if phase == Phase.PAUSED or phase == Phase.WON or phase == Phase.LOST or phase == Phase.HIT:
+		if phase == Phase.PAUSED or phase == Phase.WON or phase == Phase.LOST or phase == Phase.HIT or phase == Phase.GAME_OVER:
 			phase = Phase.TITLE
 			_update_hud()
 			queue_redraw()
@@ -310,7 +321,6 @@ func _load_campaign(index: int) -> void:
 	var level: Dictionary = LEVELS[index]
 	level_time = level.time
 	score_at_level_start = score
-	pickup_pos = level.pickup
 	time_pickup_pos = level.get("time_pickup", Vector2i(-1, -1))
 	emitter_pos = level.get("emitter", Vector2i(-1, -1))
 	enemy_a = level.get("enemy_a", Vector2.ZERO)
@@ -349,7 +359,6 @@ func _load_generated(next_preset: int, next_seed: int) -> bool:
 	level_time = result.time
 	score = 0
 	score_at_level_start = 0
-	pickup_pos = Vector2i(-1, -1)
 	time_pickup_pos = Vector2i(-1, -1)
 	emitter_pos = Vector2i(-1, -1)
 	_reset_board()
@@ -417,13 +426,7 @@ func _move(direction: Vector2, distance: float) -> void:
 
 
 func _collect_pickup() -> void:
-	if preset >= 0:
-		return
-	if not pickup_collected and pickup_pos.x >= 0 and player_pos.distance_to(Vector2(pickup_pos) + Vector2(0.5, 0.5)) <= 0.45:
-		pickup_collected = true
-		score += 100
-		queue_redraw()
-	if not time_pickup_collected and time_pickup_pos.x >= 0 and player_pos.distance_to(Vector2(time_pickup_pos) + Vector2(0.5, 0.5)) <= 0.45:
+	if preset < 0 and not time_pickup_collected and time_pickup_pos.x >= 0 and player_pos.distance_to(Vector2(time_pickup_pos) + Vector2(0.5, 0.5)) <= 0.45:
 		time_pickup_collected = true
 		remaining = minf(remaining + TIME_PICKUP_SECONDS, level_time + TIME_PICKUP_SECONDS)
 		queue_redraw()
@@ -500,8 +503,11 @@ func _tick_spawner(delta: float) -> void:
 
 
 func _check_contact() -> void:
+	if phase != Phase.PLAYING and phase != Phase.WON:
+		return
 	if (enemy_active and player_pos.distance_to(enemy_pos) <= 0.52) or (spawned_enemy_active and player_pos.distance_to(spawned_enemy_pos) <= 0.52):
-		phase = Phase.HIT
+		lives -= 1
+		phase = Phase.GAME_OVER if lives <= 0 else Phase.HIT
 
 
 func _update_hud() -> void:
@@ -520,9 +526,9 @@ func _update_hud() -> void:
 				hud.text += "  %s%-5s" % [">" if i == keypad_index else " ", KEYPAD[i]]
 		Phase.PLAYING:
 			if preset < 0:
-				hud.text = "Level: %d/%d   Dirty: %d   Time: %d   Score: %d\nMove: WASD/Stick   Fire: Space/A   Pause: Esc/Start" % [campaign_level + 1, LEVELS.size(), dirty_count, ceili(remaining), score]
+				hud.text = "Level: %d/%d   Dirty: %d   Time: %d   Score: %d   Lives: %d\nMove: WASD/Stick   Fire: Space/A   Pause: Esc/Start" % [campaign_level + 1, LEVELS.size(), dirty_count, ceili(remaining), score, lives]
 				if emitter_pos.x >= 0 and not spawned_enemy_active:
-					hud.text = "Level: %d/%d   Dirty: %d   Time: %d   Score: %d\nSpawn in: %d   Fire: Space/A   Pause: Esc/Start" % [campaign_level + 1, LEVELS.size(), dirty_count, ceili(remaining), score, ceili(spawn_timer)]
+					hud.text = "Level: %d/%d   Dirty: %d   Time: %d   Score: %d   Lives: %d\nSpawn in: %d   Fire: Space/A   Pause: Esc/Start" % [campaign_level + 1, LEVELS.size(), dirty_count, ceili(remaining), score, lives, ceili(spawn_timer)]
 			else:
 				hud.text = "Dirty: %d   Time: %d   Seed: %d v%d\nWASD / Arrows / Stick / D-pad    Esc / Start: pause" % [dirty_count, ceili(remaining), seed, Generator.VERSION]
 		Phase.PAUSED:
@@ -535,7 +541,9 @@ func _update_hud() -> void:
 		Phase.LOST:
 			hud.text = "TIME UP%s   |   Enter / A: retry\nR / X: %s    Backspace / B: menu" % ["   Seed: %d" % seed if preset >= 0 else "", "restart level" if preset < 0 else "new seed"]
 		Phase.HIT:
-			hud.text = "CAUGHT!   |   Enter / A: retry level\nBackspace / B: menu"
+			hud.text = "CAUGHT!   Lives left: %d   |   Enter / A: retry level\nBackspace / B: menu" % lives
+		Phase.GAME_OVER:
+			hud.text = "GAME OVER   |   Score: %d\nEnter / A or Backspace / B: menu" % score
 
 
 func _draw() -> void:
@@ -555,20 +563,16 @@ func _draw() -> void:
 			if rows[y][x] == "#":
 				draw_rect(rect, Color("#304454"))
 			elif rows[y][x] == "E":
-				draw_rect(rect, Color("#315765"))
+				draw_rect(rect, Color("#3d3154"))
 				var hole_center := VIEW_ORIGIN + (Vector2(cell) + Vector2(0.5, 0.5)) * CELL - Vector2(camera_x, 0)
 				if viewport.has_point(hole_center):
-					draw_circle(hole_center, CELL * 0.30, Color("#081821"))
-					draw_arc(hole_center, CELL * 0.32, 0.0, TAU, 16, Color("#71b5b2"), 2.0)
+					draw_circle(hole_center, CELL * 0.30, Color("#100d1b"))
+					draw_arc(hole_center, CELL * 0.32, 0.0, TAU, 16, Color("#927bc7"), 2.0)
 			elif clean_cells.has(cell):
 				draw_rect(rect, Color("#8cd5a5"))
 			else:
 				draw_rect(rect, Color("#dd876f"))
 	var center := VIEW_ORIGIN + player_pos * CELL - Vector2(camera_x, 0)
-	if preset < 0 and not pickup_collected:
-		var item_center := VIEW_ORIGIN + (Vector2(pickup_pos) + Vector2(0.5, 0.5)) * CELL - Vector2(camera_x, 0)
-		if viewport.has_point(item_center):
-			draw_circle(item_center, CELL * 0.17, Color("#ffe17b"))
 	if preset < 0 and not time_pickup_collected and time_pickup_pos.x >= 0:
 		var clock_center := VIEW_ORIGIN + (Vector2(time_pickup_pos) + Vector2(0.5, 0.5)) * CELL - Vector2(camera_x, 0)
 		if viewport.has_point(clock_center):
@@ -582,8 +586,9 @@ func _draw() -> void:
 	if spawned_enemy_active:
 		var roaming_center := VIEW_ORIGIN + spawned_enemy_pos * CELL - Vector2(camera_x, 0)
 		if viewport.has_point(roaming_center):
-			draw_circle(roaming_center, CELL * 0.25, Color("#54d7bf"))
-			draw_line(roaming_center + Vector2(-7, 0), roaming_center + Vector2(7, 0), Color("#0c4c56"), 3.0)
+			draw_circle(roaming_center, CELL * 0.25, Color("#382b50"))
+			draw_circle(roaming_center + Vector2(-5, -2), 2.5, Color("#ffeca8"))
+			draw_circle(roaming_center + Vector2(5, -2), 2.5, Color("#ffeca8"))
 	if shot_active:
 		var projectile := VIEW_ORIGIN + shot_pos * CELL - Vector2(camera_x, 0)
 		if viewport.has_point(projectile):

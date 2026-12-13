@@ -1,6 +1,6 @@
 # *Slider / Skweek* gameplay mechanics catalog (Game Gear reference)
 
-Research date: 2026-12-13. This is a **reference catalog for designing an original PC tile-cleaning game**, not a sprite sheet, level specification, or claim that every variant in the 99 stages has been seen. Do not import, trace, redraw, or ship original sprites, frames, HUD, fonts, maps, names, music, or passwords. Sampled images remain only in `/tmp/opencode/`, outside Git.
+Research date: 2026-12-13. This is a **reference catalog for designing an original PC tile-cleaning game**, not a sprite sheet, level specification, or claim that every variant in the 99 stages has been seen. Do not import, trace, redraw, or ship original sprites, frames, HUD, fonts, maps, names, music, or passwords. Sampled images remain only in `/tmp/opencode/`, outside Git. Its **original-game mechanic candidates** were brainstormed before the [approved chameleon design decisions](../../art/chameleon/PLAN.md) and are not commitments; in particular, any score-only pickup candidate is superseded by the approved no-score-collectibles rule. Consult the design plan for approved target mechanics.
 
 ## Evidence key and sources
 
