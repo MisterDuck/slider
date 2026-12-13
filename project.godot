@@ -13,8 +13,8 @@ window/size/viewport_width=1024
 window/size/viewport_height=896
 window/stretch/mode="viewport"
 window/stretch/aspect="keep"
-window/size/window_width_override=896
-window/size/window_height_override=784
+window/size/window_width_override=1024
+window/size/window_height_override=896
 
 [rendering]
 
