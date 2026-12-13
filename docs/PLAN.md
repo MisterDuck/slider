@@ -1,6 +1,6 @@
 # Original tile-cleaning game — development plan
 
-Status: preproduction. This is a plan, not a claim that the game already exists. **Decision: build an original game**, with a new public-facing title to be selected before external promotion or builds. The existing `slider` repository name is only project shorthand.
+Status: early graybox prototype. **Decision: build an original game**, with a new public-facing title to be selected before external promotion or builds. The existing `slider` repository name is only project shorthand. The current Godot 4.8 project implements one fixed tile-cleaning level, keyboard/pad movement, timer, pause, retry, and completion; the campaign and generated mode below remain planned work. See README for run and smoke-check commands.
 
 ## 1. Goal and scope
 
