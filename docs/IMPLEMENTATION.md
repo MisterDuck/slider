@@ -1,0 +1,159 @@
+# Implementation roadmap and existing-code audit
+
+**Target:** [GAME_SPEC.md](GAME_SPEC.md) (decisions 1–158). Do not implement old mechanics from historical plans. This is an incremental task list for OpenCode, not a request to rewrite the game from scratch.
+
+**Baseline inspected:** main at 450e3f4983d15e542ecbbaceb6ef7de70290a65d, before the spec-only commits. Repository tree, project settings, graybox script, tile rules, generator, five smoke-test scripts, art asset guide and frame resource inspected via GitHub. Status below is based on source inspection, not a successful local Godot run. Uncommitted local changes are not visible here.
+
+## Existing work to preserve and build on
+
+| System | Existing implementation | Status against target |
+|---|---|---|
+| Engine and entry scene | `project.godot`, Godot 4.8 compatibility configuration; `scenes/graybox.tscn`, 960×720 canvas | Reuse; verify installed editor and exports |
+| Simulation / UI | `scripts/graybox.gd` (738 lines at baseline), phase enum, input, run state, map rendering, enemies, projectiles and HUD all in one script | Working prototype structure; extract responsibilities incrementally |
+| Movement / collision | `scripts/tile_rules.gd`: 0.34 half-width, 60% overlap, 0.08 sweep; graybox normalizes movement, supports diagonal wall sliding, speed 4 | Keep shared rules; expand terrain support without changing current feel silently |
+| Camera | 44px cells, 12×12 visible board, fixed map height, horizontal clamped follow | Preserve baseline; resolve variable map-height policy before authoring wider variety |
+| Restoration | Logical clean-cell dictionary, count decreases at overlap, spawn paints immediately, visual fade 0.4s; scenery fade 0.8s on win | Reuse logic; remove score coupling, add typed objectives and destruction accounting |
+| Character | `art/chameleon/sprites/chameleon.png` 48×128, 24 frames (8×3 at 16×16); matching SpriteFrames; nearest filter, 2× visual scale, center/camera position, angle-based idle/walk | Integrated but draft artwork rejected by user; replacement priority, not a new movement system |
+| Combat | Single projectile, manual input, 0.5s cooldown, 8 tiles/s, swept collision and current viewport termination; multiple shots may coexist | Reuse; currently campaign-only, extend weapons/overlap hits, remove score |
+| Campaign | 3 hardcoded levels with widened base map, per-level time 150/200/240, stage advance, 3 lives, contact retry, game over | Retain useful fixtures; data-driven 99-level campaign and world tiers missing |
+| Level codes | Four-character keyboard/controller keypad, invalid/incomplete input handling, fresh runs, two prototype stage codes | Extend stable mapping for all levels, current code on game over, remove score; do not copy original game's codes |
+| Timer / retry | Pause gate, countdown, Phase.LOST on timeout; contact deducts lives, retry reset | Timeout currently does not deduct life; unify outcome handling |
+| Items | Fixed cyan clock on stages 2–3, +25s capped at stage timer +25 | Legacy behavior: replace with random pickup scheduler and uncapped time |
+| Enemies | Single patrol at 1.5/s and separate portal roamer at 1.2/s; 6s first and 12s retry delays; one portal roamer | Legacy behavior: general enemy collection, six AI types, configurable cap/interval/pools |
+| Generator | `scripts/level_generator.gd`: version 2, 18×12/26×12/34×12 presets, seeded static floor/wall placement, reachability, DFS completion witness, replay using TileRules, fallback, route-derived timer | Strong reusable foundation; certifies static floor/wall routes only, not dynamic enemies/hazards |
+| Generated mode UI | Seed entry keyboard/controller, size presets, individual seeded maps, seed/version shown | Retain useful developer seed controls; replace player-facing flow with endless mode, carry lives, retry same map, new map on success |
+| Input | Keyboard and controller bindings, pause, separate code/seed entry, manual fire | Remapping/settings, menu flow, device handling and contextual input tests needed |
+| Art assets | Draft mascot atlas, frames, editable pixels.json, objects atlas, forest atlas, SVG previews, legacy splash atlas | Keep source/provenance; forest and splash superseded, score crystal excluded; current floor/walls/enemies/HUD placeholder rendering |
+| Tests | Five headless GDScript smoke scripts | Run first, keep valid coverage; update assertions tied to superseded scoring/pickups/portal/campaign/timeout |
+
+There is no committed final tileset, audio, 99-level data, production menu/HUD, public endless progression, or complete dynamic verifier in the inspected tree. No need to recreate functional basics before extending them.
+
+## How to execute
+
+- Read GAME_SPEC.md first. Read this roadmap, existing code and tests second. Consult historical decisions only for provenance.
+- Pull latest main and inspect git status; preserve the user's uncommitted work. Baseline run before editing. Work in small independently testable commits; avoid one huge rewrite or introducing dependencies unnecessarily.
+- Each phase has acceptance gates. Implement only the next incomplete phase or the explicitly requested art task. Update this checklist with actual files, test results and blockers. Do not mark a task complete on the basis of a plan or assumed test success.
+- Keep simulation, input, presentation, data and RNG separable. Names such as GameSession/LevelController/PickupSystem are suggested responsibilities, not mandatory node hierarchy.
+- Centralize approved balance constants and level configuration. Keep RNG seed and generator version reproducible; use separate layout and runtime random streams. Use active gameplay time, deterministic test seams and pure validation where practical.
+- Never reintroduce scores, breakable walls/wall breaker, laser, bosses, fixed pickups, campaign checkpoints or unpainting. User-approved decisions are not to be changed as convenience fixes.
+- Open items in spec section 10: pick small reversible, documented defaults where necessary; test and flag significant choices. No fabricated approval. Never enable uncertified terrain in generated levels.
+
+## Phase 0 — establish baseline (first coding task)
+
+- [ ] Run project in matching Godot version; verify keyboard, controller, camera, tile restoration, pause, code entry, shooting and current draft sprite.
+- [ ] Run all five existing smoke scripts; record results before changes. If editor unavailable, report that explicitly.
+- [ ] Capture current screenshots for comparison. Inspect local uncommitted changes; preserve them.
+- [ ] Establish a brief development log (commit, changed files, tests, known issues). Add repeatable test runner/CI if appropriate.
+- [ ] Confirm existing data paths and test dependencies before extracting logic.
+
+Commands (from repo root; actual Godot executable may differ):
+
+```powershell
+godot --headless --path . --script res://tests/graybox_smoke.gd
+godot --headless --path . --script res://tests/campaign_smoke.gd
+godot --headless --path . --script res://tests/level_codes_smoke.gd
+godot --headless --path . --script res://tests/projectile_smoke.gd
+godot --headless --path . --script res://tests/generator_smoke.gd
+```
+
+The old tests explicitly check score, fixed clocks, old spawner cadence, fixed map height and timeout Phase.LOST; baseline tests are not assertions of final design. Replace obsolete expectations in the phase that changes them, without deleting valid regression coverage. Existing test coverage includes overlap/fades/collision, normalized diagonals, pause, completion, camera bounds, campaign retry/game over, code validation, projectile speed/cooldown/viewport, 96 deterministic generated maps and seed entry. These are test scripts observed in the repo; not tests run by this audit.
+
+## Parallel visual priority — replace the chameleon (before production art)
+
+User review of the running screenshot: current chameleon does not look good. Do not treat the existing atlas as approved. Source audit: AnimatedSprite2D points to the expected resource, 16×16 atlas rectangles, nearest filtering, centered at player world position with camera offset, 2× = 32px on 44px tiles, facing-angle mapping to named animations. No obvious wrong atlas region, filtering or scaling in committed integration. Local screenshot may differ if uncommitted code exists; confirm import/render in engine. The primary suspected issue is the original low-resolution draft silhouette and proportions rather than Sol's integration. Placeholder environment is also not final art.
+
+- [ ] Produce a small set of single-pose top-down mascot candidates before building full sprite sheets: compact green chameleon, curled tail, visible tucked feet, recognizable reptilian eyes, small rainbow paint-splash crest rather than feathers. Avoid generic lizard/bug or bulky side-view shape. Original chunky 8-bit style.
+- [ ] Compare real pixel assets (not just generated concept art) at native 16×16 and actual gameplay size 32px against grayscale floor, restored green floor and jungle mockup. If necessary compare a carefully designed 24×24 or 32×32 source at same on-screen size; resolution change is a proposed visual experiment, not an approved redesign or collision change.
+- [ ] Obtain explicit approval of one pose and visual scale. Do not generate all animations before this gate.
+- [ ] Create eight directional idle poses and two walking frames per direction with consistent center/scale, clear front/back orientations and leg movement. Preview contact shadow only if approved; no trail.
+- [ ] Export transparent atlas and matching SpriteFrames, update editable source and provenance. Preserve animation naming (idle_n/walk_n etc.) and logical collision size. Verify frame regions, pixel filtering and all directions at gameplay speed.
+- [ ] Capture in-engine before/after comparison; ask for art approval before finalizing. The current draft can remain fallback until replacement is approved.
+
+This art task can run alongside gameplay work. Do not spend time polishing existing rejected sprite or alter gameplay collision to compensate for an aesthetic issue.
+
+## Phase 1 — core session and legacy cleanup
+
+- [ ] Remove score fields, increments, HUD labels, time bonuses, score rollback and tests of points; preserve objective counting and the starting-cell visual fade behavior (currently coupled to award_score parameter).
+- [ ] Separate immutable level definition from attempt state; single session owner commits at most one terminal outcome per tick. Document and test provisional same-tick priority.
+- [ ] Unify hit and timeout: one life loss, retry same layout with full initial timer/objectives/terrain/enemies, clear pending state/effects; game over at zero. Remove free restart exploits from normal player flow or make debug restart explicit.
+- [ ] Carry lives on advancement; implement max 9, uncapped extra time, designer timer default 120, low-time cues. Preserve 3-life code starts.
+- [ ] Keep normalized movement, camera, painting and projectile regression coverage. Refactor with minimal behavior changes; use existing tile_rules as shared geometry foundation.
+- [ ] Extract data-driven level definitions for current three fixtures without silently changing layouts; add world/roster metadata and immutable IDs.
+
+Gate: no scoring anywhere in runtime; contact and timeout exactly one life; reset consistent; objectives never increase; old movement/camera/fade tests updated and passing. No art dependency.
+
+## Phase 2 — combat and enemies
+
+- [ ] Generalize projectile list for four special weapons, manual cooldown, 5 bounces, viewport termination, simultaneous overlap kills, no offscreen direct hits. Retain existing basic shot regression.
+- [ ] Generalize enemy collection and one-hit health; implement Puff first, then Stalker, Crawler, Wisp, Charger, Spitter, each with its spec timing/directions. Preserve no enemy-enemy blocking; separate rendering from AI.
+- [ ] Replace hardcoded patroller/roamer with data-driven preplaced enemies and configurable portals. 15s default, cap 10, weighted pools, 0.5s warning, player overlap permitted. Reserve pending slots to prevent cap races (proposed implementation).
+- [ ] Offscreen movement/attack gates, player contact, enemy projectile collisions, no enemy drops. Make same systems usable in both modes once verification supports them.
+- [ ] Add tests per enemy: direction/speed, pathing, warning/charge/recovery, LOS/shot timing, overlap, cap, pause and reset. Test visible edge precedence and wall vs viewport bounce.
+
+Gate: all six enemy behaviors and four weapons exercised in controlled fixtures; no scoring or unpainting; legacy portal constants retired.
+
+## Phase 3 — pickups, effects and warp progression
+
+- [ ] Replace fixed pickup with single-instance scheduler: first random 0–50s, after removal 15s plus random 0–50s; lifetime 7.5s, on-screen valid initial spawn, offscreen persists, final 3s blink. Explicitly test collection/expiration/cooldown/eligibility.
+- [ ] Implement data table for 13 approved weights and all direct effects. Uncapped bronze/silver/gold; 20s weapon/utility durations; refresh and independent modifiers; barrier one hit; grip; extra life cap exclusion and weight normalization; warp route.
+- [ ] Mystery selection category-first 60/40, conditional weight reroll. Implement all 12 effects, immediate text/icon/sound, independent speed factors, negative refresh, inversion, freeze and 1s warning, partial enemy spawns and cap/valid-position rules.
+- [ ] Separate effect lifetimes and pickup scheduler from player rendering; test pause, level transition and death reset. Seedable RNG/injectable outcomes for deterministic tests; statistical distribution checks with reasonable tolerance.
+- [ ] Test final campaign warp and endless advancement without pretending all tiles restored. Keep anti-farming edge case documented until playtest.
+
+Gate: table sums 100, mystery category totals 60/40, no effect violates life cap or enemy cap, no no-op eligible outcome, no fixed pickup remnants.
+
+## Phase 4 — special terrain
+
+- [ ] Introduce typed tile state, objective flags and movement/hazard queries shared by runtime and verifier. Ordinary floor/slow/conveyor/explosive required; other special terrain neutral.
+- [ ] Slow terrain and conveyors first; grip interactions, additive push, normalized input and speed modifiers. Slippery locked direction at 6, wall stop/restore control, attack while sliding.
+- [ ] Teleport links, immediate entry, leave/re-enter lock, collision on arrival; validate destination graph.
+- [ ] Permanent/timed/triggered traps with designer parameters, uninterrupted trigger cycle, warning animation/sound hooks.
+- [ ] Explosive floor 1s fuse, cardinal chain 0.25s, once-only objective credit, permanent holes, enemy/player damage; define and test provisional radius/order/barrier rules.
+- [ ] Moving platform paths/speed/waits, passenger movement, transfer/support detection and fatal unsupported falls. Validate timing and no unsupported mandatory route.
+- [ ] Add deterministic fixtures and tests for every terrain/effect interaction, pauses, restart, goal accounting, unavoidable route traps. Preserve existing certified generated-mode restrictions until each supported extension passes gate.
+
+Gate: each mechanic has authored test map and real playable route; no softlocks caused by required random pickup, no decrement twice, no automatic generated use without verification.
+
+## Phase 5 — HUD, menus, campaign and endless shell
+
+- [ ] Implement split HUD (top level/time/lives, bottom objective count and icon-only weapon/effects, blink last 3s); no score or persistent text timers for effects.
+- [ ] Main menu seven approved entries, keyboard/controller focus and back behavior; how-to-play, settings/remapping/audio, credits, exit; settings persistence separate from campaign.
+- [ ] Completion celebration 2s and result screen with next code; game over shows current code, fresh new run; normal/warp distinction and final ending hooks.
+- [ ] Stable level IDs, world table, unique four-character codes for all 99 including level 1. Preserve existing two prototype codes where practical. Validate code table and fresh starts; no auto continues.
+- [ ] Endless run shell: 3 lives, same map/theme retry, next map on normal/warp success, random world, difficulty ramp, no code, no scoring. Preserve deterministic debug seed entry outside normal menu if useful. Constrain content to certified rules.
+- [ ] Test state transitions, 99th level, last-level warp, endless retries, controller-only menu journey, remapping conflicts, controller disconnect, aspect scaling and low-time cues.
+
+Gate: both mode shells and complete navigation work with placeholders; no fake claim all campaign levels exist. Code table can be fixture-generated until finalized.
+
+## Phase 6 — authoring tools and first world vertical slice
+
+- [ ] Extend generator/data export tooling incrementally with typed terrain and directed/time-dependent movement. Preserve v2 deterministic static fixtures; version layout changes. Reject malformed dimensions/links/paths/weights/spawns/IDs and enemy counts over cap.
+- [ ] Generate route witnesses using shared rules; replay through runtime including terrain timing; check minimum route time and no mandatory RNG. Static connectivity is insufficient for slippery movement, holes, traps/platforms/teleports. Model dynamic state or keep unsupported generated content excluded. Document what guarantee is actually provided.
+- [ ] Support manual editing/refinement of generated candidates and revalidation before fixed export; internal tooling only. Store versioned level definitions and stable IDs/codes. Keep layout RNG separate from runtime pickup/enemy RNG.
+- [ ] Approve replacement mascot (parallel visual gate), build matching grayscale/restored tropical ground pairs, muted/full-color scenery, indestructible wall/void, neutral portal, first terrain/enemy/pickup art; nearest filtering, no ordinary paint splash. Keep consistent tile readability and logical hitboxes.
+- [ ] Generate/refine/validate 11 permanent Jungle levels at consistent first-world difficulty, deliberately introduce approved mechanics as appropriate. Playtest with no mandatory power-up luck; adjust time/layout/enemy density within design.
+- [ ] Create original 16-bit Jungle tune and core SFX; record rights/provenance.
+- [ ] Test all 11 levels end to end, codes, progression, loss/retry, HUD, actual art and sound. Gather user feedback on visual quality and play feel before scaling content.
+
+Gate: polished first-world playable vertical slice with all relevant systems, confirmed user art acceptance, reproducible validation and documented playtest. Do not mass-produce 88 additional levels before this gate.
+
+## Phase 7 — expand campaign and endless content
+
+- [ ] Build remaining 8 world tilesets, distinct tunes, terrain variations, enemy/pickup/animation assets; reuse approved mascot and gameplay system.
+- [ ] Generate, manually refine, validate and playtest levels 12–99 according to approved order and world difficulty tiers. All permanent; no boss or extra hundredth level. Track per-level ID, code, timer, roster, required objective count, witness/validation status, human playtest and art status.
+- [ ] Broaden endless mode only with certified mechanics; random theme every new level, gradual independent difficulty, stable retries, deterministic seed/version and safe fallback; stress-test generated runs. No promise of full dynamic solvability without verification.
+- [ ] Produce nine-world restoration montage, mascot celebration, victory music and credits; implement final warp outcome honestly.
+- [ ] Final art/audio review at actual gameplay scale and pacing; accessibility/readability and reduced-motion options. Original asset/license register.
+
+Gate: 99 distinct validated fixed levels, full playthroughs including code access and final ending, endless stress tests, no unsupported generator behavior.
+
+## Phase 8 — release checks
+
+- [ ] Headless regression suite for approved mechanics; repeatable CI/test commands, failing tests block completion. Manual tests on supported Windows/Linux and controller types, display sizes, settings persistence.
+- [ ] Audit no legacy score/breakable/laser/boss assets or runtime features, no copied assets, no broken links/codes, no impossible objectives or same-tick double life loss.
+- [ ] Choose distinct public game and mascot names, finalize credit/license records, package matched Godot export templates, smoke-test release builds.
+- [ ] Update README with actual features, commands, controls and known limitations. Do not claim features complete until implemented and tested.
+
+## First recommended OpenCode assignment
+
+Run phase 0, report baseline results, then perform Phase 1 in small commits. In parallel, replace the rejected mascot only after a single-pose review. Do not jump to 99 maps or build the full art set yet. The user can also prioritize art review first without changing the gameplay roadmap.
