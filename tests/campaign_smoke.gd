@@ -64,6 +64,8 @@ func _run() -> void:
 		if route.size() * Generator.STEP_SECONDS > game.level_time:
 			_fail("Campaign stage %d lacks time for a complete route." % [level_index + 1])
 			return
+		# Static geometry/objective check only. Dynamic terrain timing and
+		# movement transitions are covered separately by terrain_smoke.
 		for direction in route:
 			game._move(Vector2(direction), 1.0)
 		if game.dirty_count != 0 or game.phase != 3:

@@ -38,6 +38,9 @@ func _run() -> void:
 						_fail("Generated mode must contain only certified static tiles.")
 						return
 			board._load_generated(preset, seed_number)
+			if not board.terrain.is_empty():
+				_fail("Generated previews must not contain uncertified special terrain.")
+				return
 			if not board.enemy_system.portals.is_empty() or board.pickups.enabled or not board.pickups.active.is_empty() or not board.enemy_system.enemies.is_empty():
 				_fail("Generated maps must not contain campaign-only enemies or items.")
 				return

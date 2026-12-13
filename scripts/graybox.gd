@@ -3,6 +3,7 @@ extends Node2D
 
 const Generator = preload("res://scripts/level_generator.gd")
 const Rules = preload("res://scripts/tile_rules.gd")
+const Terrain = preload("res://scripts/terrain_rules.gd")
 const EnemySystem = preload("res://scripts/enemy_system.gd")
 const Weapons = preload("res://scripts/weapon_rules.gd")
 const Pickups = preload("res://scripts/pickup_system.gd")
@@ -69,11 +70,21 @@ const LEVELS := [
 	{"width": 24, "walls": [Vector3i(17, 3, 3), Vector3i(18, 7, 2)], "time": 150.0,
 		"enemies": [{"kind": "charger", "pos": Vector2(7.5, 1.5)}, {"kind": "spitter", "pos": Vector2(3.5, 4.5)}],
 		"portals": [{"cell": Vector2i(9, 9), "pool": {"charger": 1.0, "spitter": 1.0}}], "enemy_cap": 5},
+	# Movement mechanics test fixture, not a production campaign layout.
+	{"width": 24, "walls": [Vector3i(17, 3, 3), Vector3i(18, 7, 2)], "time": 240.0,
+		"terrain": [
+			{"kind": "slippery", "rect": Rect2i(3, 1, 4, 1)},
+			{"kind": "slippery", "rect": Rect2i(1, 9, 3, 1)},
+			{"kind": "slow", "rect": Rect2i(2, 4, 4, 1)},
+			{"kind": "conveyor", "rect": Rect2i(2, 6, 5, 1), "direction": Vector2.RIGHT},
+			{"kind": "conveyor", "rect": Rect2i(4, 9, 4, 1), "direction": Vector2.LEFT},
+			{"kind": "conveyor", "rect": Rect2i(10, 2, 1, 3), "direction": Vector2.DOWN},
+		]},
 ]
 const MENU := ["Handcrafted campaign", "Enter level code", "Generated: small", "Generated: medium", "Generated: large", "Play a seed"]
 const KEYPAD := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "DEL", "0", "PLAY"]
 const CODE_ALPHABET := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-const LEVEL_CODES := ["", "G7KM", "R5TD", "C4SP"] # Each code starts a fresh run at its indexed level.
+const LEVEL_CODES := ["", "G7KM", "R5TD", "C4SP", "T5RN"] # Each code starts a fresh run at its indexed level.
 enum Phase { TITLE, PLAYING, PAUSED, WON, LOST, SEED_ENTRY, HIT, GAME_OVER, CODE_ENTRY }
 
 var phase: Phase = Phase.TITLE
@@ -88,6 +99,9 @@ var code_error := ""
 var preset := -1 # -1 = fixed level
 var seed := 0
 var rows: Array[String] = []
+var terrain: Dictionary = {}
+var slide_direction := Vector2.ZERO
+var terrain_moving := false
 var level_time := START_TIME
 var campaign_level := 0
 var lives := RUN_LIVES
@@ -198,13 +212,15 @@ func _reset_board() -> void:
 	player = Vector2i(1, 1)
 	player_pos = Vector2(player) + Vector2(0.5, 0.5)
 	facing = Vector2.RIGHT
+	slide_direction = Vector2.ZERO
+	terrain_moving = false
 	clean_cells.clear()
 	visual_fades.clear()
 	scenery_fade = 0.0
 	dirty_count = 0
 	for y in rows.size():
 		for x in rows[y].length():
-			if rows[y][x] == ".":
+			if Rules.is_required(rows, Vector2i(x, y), terrain):
 				dirty_count += 1
 	remaining = level_time
 	pickups.reset(preset < 0)
@@ -255,7 +271,7 @@ func _warm_jungle_ahead() -> void:
 
 
 func _paint_overlap(animate_fade: bool = true) -> void:
-	var painted := Rules.paint_overlaps(rows, player_pos, clean_cells)
+	var painted := Rules.paint_overlaps(rows, player_pos, clean_cells, terrain)
 	dirty_count -= painted
 	if painted > 0:
 		for cell in clean_cells:
@@ -277,7 +293,7 @@ func _process(delta: float) -> void:
 	if player_visual.visible:
 		player_visual.position = VIEW_ORIGIN + player_pos * CELL - Vector2(_camera_x(), 0.0)
 		var direction_index := posmod(roundi(atan2(facing.y, facing.x) / (PI / 4.0)), FACING_NAMES.size())
-		var walking := phase == Phase.PLAYING and _direction() != Vector2.ZERO
+		var walking := phase == Phase.PLAYING and (_direction() != Vector2.ZERO or terrain_moving)
 		var animation_name: String = ("walk_" if walking else "idle_") + FACING_NAMES[direction_index]
 		if player_visual.animation != animation_name:
 			player_visual.play(animation_name)
@@ -526,6 +542,7 @@ func _load_campaign(index: int) -> void:
 	portal_definitions = level.get("portals", [])
 	level_enemy_cap = int(level.get("enemy_cap", EnemySystem.DEFAULT_CAP))
 	rows = _build_campaign_rows(level)
+	terrain = Terrain.build(rows, level.get("terrain", []))
 	_reset_board()
 
 
@@ -556,6 +573,7 @@ func _load_generated(next_preset: int, next_seed: int) -> bool:
 	preset = next_preset
 	seed = next_seed
 	rows = result.rows
+	terrain.clear()
 	level_time = result.time
 	enemy_definitions = []
 	portal_definitions = []
@@ -581,9 +599,7 @@ func _physics_process(delta: float) -> void:
 	if phase != Phase.PLAYING:
 		_update_hud()
 		return
-	var direction := _direction()
-	if direction != Vector2.ZERO:
-		_move(direction, _movement_speed() * delta)
+	_advance_movement(_direction(), delta)
 	if phase != Phase.PLAYING:
 		_update_hud()
 		return
@@ -620,19 +636,73 @@ func _control_direction(raw: Vector2) -> Vector2:
 	return raw.normalized() * (-1.0 if effects.has("reverse") else 1.0)
 
 
-func _move(direction: Vector2, distance: float) -> void:
+func _advance_movement(control: Vector2, delta: float) -> void:
+	# Keep the original ordinary-floor path for all existing fixtures.
+	terrain_moving = false
+	if terrain.is_empty():
+		slide_direction = Vector2.ZERO
+		if control != Vector2.ZERO:
+			_move(control, _movement_speed() * delta)
+		return
+	var left := maxf(0.0, delta)
+	control = control.normalized()
+	while left > 0.000001 and phase == Phase.PLAYING:
+		var grip := effects.has("grip")
+		var tile: Dictionary = Terrain.at(terrain, player_pos)
+		var on_ice := tile.get("kind", "") == "slippery" and not grip
+		if not on_ice:
+			slide_direction = Vector2.ZERO
+		elif slide_direction == Vector2.ZERO and control != Vector2.ZERO:
+			slide_direction = control
+		var locked := slide_direction != Vector2.ZERO
+		var velocity := Terrain.velocity(tile, control, _movement_speed(), grip, slide_direction)
+		if velocity == Vector2.ZERO:
+			break
+		# Consume time in swept steps, sampling the tile under the center
+		# after each step so entering/leaving terrain changes the speed.
+		var dt := minf(left, Rules.MAX_SWEEP / velocity.length())
+		var start := player_pos
+		var heading := velocity.normalized()
+		facing = slide_direction if locked else (control if control != Vector2.ZERO else heading)
+		_move(heading, velocity.length() * dt, not locked, false)
+		left -= dt
+		var moved := player_pos - start
+		if moved.length_squared() > 0.000000001:
+			terrain_moving = true
+		if phase != Phase.PLAYING:
+			break
+		if locked and moved.distance_to(velocity * dt) > 0.0001:
+			# An ice collision ends the slide; do not slide along the wall,
+			# bounce or restart the locked motion in this same tick.
+			slide_direction = Vector2.ZERO
+			break
+		var next_tile: Dictionary = Terrain.at(terrain, player_pos)
+		if effects.has("grip") or next_tile.get("kind", "") != "slippery":
+			slide_direction = Vector2.ZERO
+		elif not on_ice and moved.length_squared() > 0.000000001:
+			# Preserve the incoming actual travel heading, including entry
+			# from a conveyor. Snap to the closest of eight attack directions.
+			slide_direction = Terrain.nearest_heading(moved)
+			facing = slide_direction
+		if moved.length_squared() <= 0.000000001:
+			break
+	queue_redraw()
+
+
+func _move(direction: Vector2, distance: float, allow_wall_slide: bool = true, update_facing: bool = true) -> void:
 	# Sweep at sub-tile increments: painting happens on partial overlap, not tile centers.
 	if direction == Vector2.ZERO:
 		return
 	direction = direction.normalized()
-	facing = direction
+	if update_facing:
+		facing = direction
 	var left := distance
 	while left > 0.00001 and phase != Phase.WON and phase != Phase.HIT and phase != Phase.LOST and phase != Phase.GAME_OVER:
 		var step_size := minf(left, Rules.MAX_SWEEP)
 		var candidate := player_pos + direction * step_size
 		if not Rules.can_occupy(rows, candidate):
 			# A diagonal against a wall can slide along either open axis.
-			if absf(direction.x) > 0.0001 and absf(direction.y) > 0.0001:
+			if allow_wall_slide and absf(direction.x) > 0.0001 and absf(direction.y) > 0.0001:
 				var slide_x := player_pos + Vector2(direction.x * step_size, 0.0)
 				var slide_y := player_pos + Vector2(0.0, direction.y * step_size)
 				if Rules.can_occupy(rows, slide_x):
@@ -1034,6 +1104,12 @@ func _draw() -> void:
 				var tile_rect := Rect2(VIEW_ORIGIN + Vector2(x * CELL - camera_x, y * CELL), Vector2(CELL, CELL))
 				if tile_rect.intersects(viewport):
 					JungleV2.draw_canopy(self, rows, cell, tile_rect, viewport, scenery_fade)
+	# Special terrain is a separate presentation overlay, not a new
+	# collision character or a modification of the jungle texture cache.
+	for cell in terrain:
+		var tile_rect := Rect2(VIEW_ORIGIN + Vector2(cell) * CELL - Vector2(camera_x, 0), Vector2.ONE * CELL)
+		if tile_rect.intersects(viewport):
+			Terrain.draw_tile(self, tile_rect, viewport, terrain[cell], float(visual_fades.get(cell, 0.0)))
 	# Shadow is purely visual, drawn beneath the existing animated sprite.
 	if USE_JUNGLE_V4:
 		JungleV4.draw_shadow(self, VIEW_ORIGIN + player_pos * CELL - Vector2(camera_x, 0), viewport)
