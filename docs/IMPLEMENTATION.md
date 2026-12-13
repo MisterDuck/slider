@@ -237,3 +237,7 @@ User requested slight visual extension into the two intervening unactivated squa
 
 ### Core session cleanup (2026-12-13)
 User confirmed diagonal corner bleed looks better and redirected work to gameplay before more biomes. Removed scoring, unified guarded life loss and timeout/contact priority, prevented contact overriding victory, removed free retry during pause/play, retained lives on retry/advance, uncapped legacy clock. Existing fixture times retained with 120s default. Updated four gameplay smoke scripts and README. No Godot runtime/baseline or post-change tests executed. Phase 1 remains open; enemies and pickup redesign not implemented yet.
+
+
+### Immediate level-one combat fixture
+User requested enemies spawn on the first level. Added one prototype patrol and one neutral portal inside the opening viewport; changed activation from stage index to presence of patrol start data. Both patrol lanes are unobstructed in the original fixture. Existing portal delays and enemy movement retained pending Phase 2; one formerly required tile is now a nonrequired portal. Generated maps remain static and enemy-free. Added first-spawn/retry and generated-isolation regression checks. Updated README and handoff. Godot execution pending.

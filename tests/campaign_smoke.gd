@@ -14,6 +14,30 @@ func _run() -> void:
 		_fail("The game scene script did not compile.")
 		return
 	root.add_child(game)
+	# Level one is now the immediate combat-test fixture. Both paths are
+	# clear of walls and start inside the opening camera viewport.
+	game._load_campaign(0)
+	game.phase = 1
+	if not game.enemy_active or game.emitter_pos.x < 0 or game.emitter_pos.x >= game.VIEW_CELLS or game.rows[game.emitter_pos.y][game.emitter_pos.x] != "E":
+		_fail("Level one must begin with a visible patroller and a spawn portal.")
+		return
+	var initial_enemy: Vector2 = game.enemy_pos
+	game._tick_enemy(0.25)
+	if game.enemy_pos == initial_enemy:
+		_fail("Level one enemy must move during play.")
+		return
+	game._tick_spawner(game.SPAWN_FIRST_DELAY - 0.25)
+	if game.spawned_enemy_active:
+		_fail("Level one portal must respect its first spawn timer.")
+		return
+	game._tick_spawner(0.25)
+	if not game.spawned_enemy_active:
+		_fail("Level one portal must produce an enemy.")
+		return
+	game._reset_board()
+	if not game.enemy_active or game.enemy_pos != initial_enemy or game.spawned_enemy_active or game.spawn_timer != game.SPAWN_FIRST_DELAY:
+		_fail("Retry must restore level one's initial enemy and portal state.")
+		return
 	for level_index in 3:
 		game._load_campaign(level_index)
 		game.phase = 1 # PLAYING

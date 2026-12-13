@@ -38,7 +38,7 @@ func _run() -> void:
 						_fail("Generated mode must contain only certified static tiles.")
 						return
 			board._load_generated(preset, seed_number)
-			if board.emitter_pos.x >= 0 or board.time_pickup_pos.x >= 0 or board.spawned_enemy_active:
+			if board.emitter_pos.x >= 0 or board.time_pickup_pos.x >= 0 or board.spawned_enemy_active or board.enemy_active:
 				_fail("Generated maps must not contain campaign-only enemies or items.")
 				return
 			board.phase = 1 # PLAYING

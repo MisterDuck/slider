@@ -57,7 +57,8 @@ const MAP := [
 ]
 
 const LEVELS := [
-	{"width": 24, "walls": [Vector3i(17, 3, 3), Vector3i(18, 7, 2)], "time": 150.0},
+	{"width": 24, "walls": [Vector3i(17, 3, 3), Vector3i(18, 7, 2)], "time": 150.0,
+		"enemy_a": Vector2(6.5, 4.5), "enemy_b": Vector2(10.5, 4.5), "emitter": Vector2i(6, 9)},
 	{"width": 28, "walls": [Vector3i(17, 2, 3), Vector3i(20, 6, 4), Vector3i(16, 9, 3)],
 		"time": 200.0, "time_pickup": Vector2i(24, 1),
 		"enemy_a": Vector2(18.5, 4.5), "enemy_b": Vector2(23.5, 4.5)},
@@ -203,7 +204,7 @@ func _reset_board() -> void:
 				dirty_count += 1
 	remaining = level_time
 	time_pickup_collected = false
-	enemy_active = preset < 0 and campaign_level > 0
+	enemy_active = preset < 0 and enemy_a != Vector2.ZERO
 	enemy_pos = enemy_a
 	enemy_forward = true
 	spawn_timer = SPAWN_FIRST_DELAY
