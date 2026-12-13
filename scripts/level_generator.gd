@@ -3,7 +3,7 @@ extends RefCounted
 
 const Rules = preload("res://scripts/tile_rules.gd")
 const VERSION := 1
-const STEP_SECONDS := 0.22 # Conservative upper bound for a tile of continuous movement and turning.
+const STEP_SECONDS := 0.32 # Conservative upper bound for one tile at 4 tiles per second.
 const PRESETS := [Vector2i(14, 12), Vector2i(16, 13), Vector2i(18, 14)]
 const DIRECTIONS := [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
 

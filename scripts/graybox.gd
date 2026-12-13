@@ -6,7 +6,7 @@ const Rules = preload("res://scripts/tile_rules.gd")
 
 const CELL := 44
 const ORIGIN := Vector2i(172, 132)
-const SPEED := 6.0 # Tile widths per second.
+const SPEED := 4.0 # Tile widths per second; initial estimate from the reference video.
 const START_TIME := 150.0
 const MAP := [
 	"##############",
@@ -39,11 +39,10 @@ var rows: Array[String] = []
 var level_time := START_TIME
 var player := Vector2i(1, 1)
 var player_pos := Vector2(1.5, 1.5)
-var facing := Vector2i.RIGHT
+var facing := Vector2.RIGHT
 var clean_cells: Dictionary = {}
 var dirty_count := 0
 var remaining := START_TIME
-var travel_direction := Vector2i.ZERO
 var hud: Label
 
 
@@ -114,7 +113,7 @@ func _bind_axis(action: StringName, axis: JoyAxis, value: float) -> void:
 func _reset_board() -> void:
 	player = Vector2i(1, 1)
 	player_pos = Vector2(player) + Vector2(0.5, 0.5)
-	facing = Vector2i.RIGHT
+	facing = Vector2.RIGHT
 	clean_cells.clear()
 	dirty_count = 0
 	for y in rows.size():
@@ -122,7 +121,6 @@ func _reset_board() -> void:
 			if rows[y][x] == ".":
 				dirty_count += 1
 	remaining = level_time
-	travel_direction = Vector2i.ZERO
 	# The spawn cell is initially clean; subsequent visits never count twice.
 	_paint_overlap()
 
@@ -266,48 +264,44 @@ func _physics_process(delta: float) -> void:
 		_update_hud()
 		return
 	var direction := _direction()
-	if direction != Vector2i.ZERO:
-		_move_input(direction, SPEED * delta)
+	if direction != Vector2.ZERO:
+		_move(direction, SPEED * delta)
 	_update_hud()
 
 
-func _direction() -> Vector2i:
+func _direction() -> Vector2:
 	var x := Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
 	var y := Input.get_action_strength("move_down") - Input.get_action_strength("move_up")
-	if absf(x) < 0.35 and absf(y) < 0.35:
-		return Vector2i.ZERO
-	if absf(x) >= absf(y):
-		return Vector2i.RIGHT if x > 0.0 else Vector2i.LEFT
-	return Vector2i.DOWN if y > 0.0 else Vector2i.UP
+	if absf(x) < 0.35:
+		x = 0.0
+	if absf(y) < 0.35:
+		y = 0.0
+	return Vector2(x, y).normalized()
 
 
-func _move_input(direction: Vector2i, distance: float) -> void:
-	# When turning mid-cell, coast to the next center first so the turn is not missed.
-	if travel_direction != Vector2i.ZERO and travel_direction.x * direction.x + travel_direction.y * direction.y == 0:
-		var axis := player_pos.x if travel_direction.x != 0 else player_pos.y
-		var center := floorf(axis) + 0.5
-		if absf(axis - center) > 0.07:
-			if (axis - center) * (travel_direction.x + travel_direction.y) > 0.0:
-				center += float(travel_direction.x + travel_direction.y)
-			var to_center := absf(center - axis)
-			var used := minf(distance, to_center)
-			_move(travel_direction, used)
-			distance -= used
-			if distance <= 0.0 or absf((player_pos.x if travel_direction.x != 0 else player_pos.y) - center) > 0.07:
-				return
-	travel_direction = direction
-	_move(direction, distance)
-
-
-func _move(direction: Vector2i, distance: float) -> void:
+func _move(direction: Vector2, distance: float) -> void:
 	# Sweep at sub-tile increments: painting happens on partial overlap, not tile centers.
+	if direction == Vector2.ZERO:
+		return
+	direction = direction.normalized()
 	facing = direction
 	var left := distance
 	while left > 0.00001 and phase != Phase.WON:
 		var step_size := minf(left, Rules.MAX_SWEEP)
-		var candidate := player_pos + Vector2(direction) * step_size
+		var candidate := player_pos + direction * step_size
 		if not Rules.can_occupy(rows, candidate):
-			break
+			# A diagonal against a wall can slide along either open axis.
+			if absf(direction.x) > 0.0001 and absf(direction.y) > 0.0001:
+				var slide_x := player_pos + Vector2(direction.x * step_size, 0.0)
+				var slide_y := player_pos + Vector2(0.0, direction.y * step_size)
+				if Rules.can_occupy(rows, slide_x):
+					candidate = slide_x
+				elif Rules.can_occupy(rows, slide_y):
+					candidate = slide_y
+				else:
+					break
+			else:
+				break
 		player_pos = candidate
 		player = Vector2i(floori(player_pos.x), floori(player_pos.y))
 		_paint_overlap()
