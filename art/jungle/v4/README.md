@@ -1,5 +1,7 @@
 # Tropical Jungle v4 — environmental polish
 
+> Current default includes [connected floor and scenery v5](../floor_v5/README.md); v4 backdrop and HUD remain in use.
+
 Draft polish pass following the user's v3 gameplay screenshot. Retains v2 ground, v3 interior obstacles and v3 mascot, the 32px native/64px display scale, 12×12 board, current 1024×896 canvas and existing gameplay rules.
 
 ![Native atlas preview](preview.png)

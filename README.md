@@ -31,4 +31,4 @@ For headless checks, run `godot --headless --path . --script res://tests/graybox
 
 ## Current jungle art
 
-[Native jungle v4 artwork and verification guide](art/jungle/v4/README.md). The visual preview retains the v3 mascot, existing gameplay and 64px display grid.
+[Connected jungle v5 artwork and verification guide](art/jungle/floor_v5/README.md). The visual preview retains the v3 mascot, existing gameplay and 64px display grid.

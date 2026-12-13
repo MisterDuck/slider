@@ -58,7 +58,11 @@ godot --headless --path . --script res://tests/generator_smoke.gd
 
 The old tests explicitly check score, fixed clocks, old spawner cadence, fixed map height and timeout Phase.LOST; baseline tests are not assertions of final design. Replace obsolete expectations in the phase that changes them, without deleting valid regression coverage. Existing test coverage includes overlap/fades/collision, normalized diagonals, pause, completion, camera bounds, campaign retry/game over, code validation, projectile speed/cooldown/viewport, 96 deterministic generated maps and seed entry. These are test scripts observed in the repo; not tests run by this audit.
 
-## Artwork progress — jungle v4 polish
+## Artwork progress — connected jungle floor v5
+
+User retained grayscale-to-green restoration but requested improved floor detail and art that crosses square edges on floor, borders and interior blockers. New [connected art pack](../art/jungle/floor_v5/README.md) uses sixteen matching floor variants, optional 2×2 floor compositions, paired horizontal/vertical blockers, and transparent wall-to-floor roots/leaf details. Individual cells restore independently; decorative extensions reach at most six native pixels into floor. Existing grid, maps, simulation, v4 backdrop/HUD and mascot unchanged. All 131,072 new atlas pixels verified against source; local Godot import and smoke tests pending. Visual review pending.
+
+## Artwork progress — jungle v4 polish (historical)
 
 User reviewed the running v3 screenshot; retained its ground, interior obstacles, mascot and HUD arrangement. V4 adds dense ambient jungle margins, connected four-cell perimeter vegetation, a subtle pixel contact shadow and original 5×7 bitmap HUD lettering. All 98,304 newly committed asset pixels matched the editable source; engine import and runtime smoke tests still need local execution. [V4 guide and comparison switch](../art/jungle/v4/README.md). No gameplay, map, collision, camera or viewport changes. Move on to core gameplay cleanup and special terrain after review; no endless art-redesign loop.
 
