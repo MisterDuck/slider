@@ -1,0 +1,107 @@
+extends RefCounted
+## Continuous ground beneath blocked cells; no changes to collision.
+const V3 = preload("res://art/jungle/v3/jungle_renderer.gd")
+const Connected = preload("res://art/jungle/floor_v5/connected_renderer.gd")
+const ATLAS: Texture2D = preload("res://art/jungle/integrated/foliage.png")
+const DIRS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
+var atlas_image: Image
+var cache: Dictionary = {}
+
+
+static func art_origin(rows: Array[String], cell: Vector2i) -> Vector2i:
+	if V3.is_boundary(rows, cell):
+		var corner := Connected.corner_index(rows, cell)
+		if corner >= 0:
+			return Vector2i(corner * 32, 320)
+		return Vector2i(V3.source_origin(rows, cell)) + Vector2i(0, 192)
+	var h := Connected.horizontal_start(rows, cell)
+	if h >= 0:
+		return Vector2i((V3.variant(Vector2i(h, cell.y), 4) * 2 + cell.x - h) * 32, 64)
+	var v := Connected.vertical_start(rows, cell)
+	if v >= 0:
+		return Vector2i((V3.variant(Vector2i(cell.x, v), 4) * 2 + cell.y - v) * 32, 128)
+	return Vector2i(V3.variant(cell, 8) * 32, 0)
+
+
+static func side_states(rows: Array[String], fades: Dictionary, cell: Vector2i) -> Array[int]:
+	var states: Array[int] = []
+	for d in DIRS:
+		var next := cell + d
+		var kind := Connected.tile_at(rows, next)
+		if kind == "":
+			states.append(-2)
+		elif kind == ".":
+			states.append(clampi(roundi(float(fades.get(next, 0.0)) * 4.0), 0, 4))
+		else:
+			states.append(-1)
+	return states
+
+
+static func side_distances(pixel: Vector2i) -> Array[float]:
+	return [pixel.x + 0.5, 31.5 - pixel.x, pixel.y + 0.5, 31.5 - pixel.y]
+
+
+static func outer_alpha(states: Array[int], pixel: Vector2i) -> float:
+	var distances := side_distances(pixel)
+	var alpha := 1.0
+	for i in range(4):
+		if states[i] == -2:
+			alpha = minf(alpha, smoothstep(0.0, 6.0, distances[i]))
+	return alpha
+
+
+static func substrate(gray: Color, live: Color, states: Array[int], pixel: Vector2i, scenery: float) -> Color:
+	var distances := side_distances(pixel)
+	var body := live * Color(0.52, 0.65, 0.55)
+	body = body.lerp(live * Color(0.65, 0.79, 0.67), scenery)
+	var weighted := Color(0, 0, 0, 0)
+	var total := 0.0
+	var strength := 0.0
+	for i in range(4):
+		if states[i] >= 0:
+			var weight := 1.0 - smoothstep(0.0, 9.0, distances[i])
+			weighted += gray.lerp(live, float(states[i]) / 4.0) * weight
+			total += weight
+			strength = maxf(strength, weight)
+	if total > 0.0:
+		body = body.lerp(weighted / total, strength * 0.94)
+	body.a = outer_alpha(states, pixel)
+	return body
+
+
+func texture_for(organic: RefCounted, rows: Array[String], fades: Dictionary, cell: Vector2i, scenery_fade: float) -> Texture2D:
+	var origin := art_origin(rows, cell)
+	var sides := side_states(rows, fades, cell)
+	var scenery_step := clampi(roundi(scenery_fade * 8.0), 0, 8)
+	var key := [origin, sides, scenery_step]
+	if cache.has(cell) and cache[cell]["key"] == key:
+		return cache[cell]["texture"]
+	if cache.size() >= 1536:
+		cache.clear()
+	if atlas_image == null:
+		atlas_image = ATLAS.get_image()
+	var base: Dictionary = organic._base_for(cell)
+	var gray: Image = base["gray"].get_image()
+	var live: Image = base["image"]
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	var scenery := float(scenery_step) / 8.0
+	for y in range(32):
+		for x in range(32):
+			var pixel := Vector2i(x, y)
+			var color := substrate(gray.get_pixel(x, y), live.get_pixel(x, y), sides, pixel, scenery)
+			var a := atlas_image.get_pixel(origin.x + x, origin.y + y)
+			var b := atlas_image.get_pixel(origin.x + x, origin.y + y + 32)
+			var plant := a.lerp(b, scenery)
+			plant.a *= outer_alpha(sides, pixel)
+			img.set_pixel(x, y, color.blend(plant))
+	var tex := ImageTexture.create_from_image(img)
+	cache[cell] = {"key": key, "texture": tex}
+	return tex
+
+
+func draw_wall(canvas: CanvasItem, organic: RefCounted, rows: Array[String], fades: Dictionary, cell: Vector2i, dest: Rect2, viewport: Rect2, scenery_fade: float) -> void:
+	var clipped := dest.intersection(viewport)
+	if not clipped.has_area():
+		return
+	var texture := texture_for(organic, rows, fades, cell, scenery_fade)
+	canvas.draw_texture_rect_region(texture, clipped, V3.source_rect(Vector2.ZERO, dest, clipped), Color.WHITE, false, true)
