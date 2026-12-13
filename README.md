@@ -57,3 +57,7 @@ python tools/run_smoke.py --godot 'C:\path\to\Godot_v4.8-stable_win64_console.ex
 ```
 
 The runner imports the project once, discovers every `tests/*_smoke.gd`, runs each in a separate headless Godot process with a timeout, and prints a pass/fail summary. It requires a PASS marker, zero exit status and no engine ERROR lines. Logs are written to the ignored `.godot/smoke-logs/` folder. Use `--gameplay-only` to omit the jungle-art checks; `--skip-import` only after a successful import. It does not test controller feel, visual quality, audio mix or dynamic solvability. See [combined playtest checklist](docs/PLAYTEST.md) for those manual checks. Current engine results are not yet available.
+
+
+### Chameleon SNES-style candidate
+The default now uses `art/chameleon/snes_v1/chameleon.png` (96×352, transparent 32px cells; displayed at 2×). The new candidate follows the user-approved generated concept, not the rejected `review_v1` grid. Eight idle directions, two walk frames per direction at 8 fps, eight victory frames at 4 fps driven by existing 2s celebration. South is a new hand-pixelled pose; left poses mirrored. Set `USE_MASCOT_SNES = false` in `scripts/graybox.gd` to restore the earlier sprite. No changes to physics, collision, restoration or terrain. In-engine animation review pending; run `godot --headless --path . --script res://tests/mascot_snes_smoke.gd` after import.

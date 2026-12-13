@@ -45,8 +45,8 @@ func _run() -> void:
 		return
 	game.phase = game.Phase.PLAYING
 	game._update_hud()
-	if game.hud.visible or game.player_visual.sprite_frames != Mascot:
-		_fail("Split HUD or mascot not enabled.")
+	if game.hud.visible or game.player_visual.sprite_frames == null:
+		_fail("Split HUD or mascot resource not enabled.")
 		return
 	game.phase = game.Phase.TITLE
 	game._update_hud()

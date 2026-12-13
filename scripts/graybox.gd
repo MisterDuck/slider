@@ -24,6 +24,8 @@ const USE_ORGANIC_FLOOR := true # blended materials and neighbor-aware restorati
 const USE_CONNECTED_JUNGLE := true # floor, connected blockers and cross-edge scenery
 const USE_JUNGLE_V4 := true # backdrop, connected boundaries, pixel shadows and HUD
 const MascotV3 = preload("res://art/jungle/v3/chameleon_frames.tres")
+const MascotSNES = preload("res://art/chameleon/snes_v1/chameleon_frames.tres")
+const USE_MASCOT_SNES := true # concept-approved direction; native atlas needs gameplay review
 const USE_JUNGLE_V3 := true # compare distinct objects and longer boundary panels
 const USE_MASCOT_V3 := true # provisional animated art; false restores legacy
 const USE_SPLIT_HUD := true
@@ -180,9 +182,9 @@ func _ready() -> void:
 	add_child(layer)
 	layer.add_child(hud)
 	player_visual = AnimatedSprite2D.new()
-	player_visual.sprite_frames = MascotV3 if USE_MASCOT_V3 else ChameleonFrames
+	player_visual.sprite_frames = MascotSNES if USE_MASCOT_SNES else (MascotV3 if USE_MASCOT_V3 else ChameleonFrames)
 	player_visual.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	player_visual.scale = Vector2(2.0, 2.0) if USE_MASCOT_V3 else Vector2(4.0, 4.0)
+	player_visual.scale = Vector2(2.0, 2.0) if USE_MASCOT_SNES or USE_MASCOT_V3 else Vector2(4.0, 4.0)
 	add_child(player_visual)
 	_load_fixed()
 	_update_hud()
@@ -351,18 +353,27 @@ func _process(delta: float) -> void:
 		var celebrating := phase == Phase.WON and celebration_left > 0.0
 		if celebrating:
 			var elapsed := CELEBRATION_SECONDS - celebration_left
-			player_visual.position.y -= absf(sin(elapsed * TAU * 1.5)) * 16.0
+			if USE_MASCOT_SNES:
+				# Drive the eight-frame sequence from the existing victory clock.
+				# No gameplay, direction, camera or collision change.
+				player_visual.animation = &"victory"
+				player_visual.pause()
+				player_visual.set_frame_and_progress(clampi(floori(elapsed * 4.0), 0, 7), 0.0)
+				player_visual.position.y -= sin(clampf(elapsed / CELEBRATION_SECONDS, 0.0, 1.0) * PI) * 16.0
+			else:
+				player_visual.position.y -= absf(sin(elapsed * TAU * 1.5)) * 16.0
 		var direction_index := posmod(roundi(atan2(facing.y, facing.x) / (PI / 4.0)), FACING_NAMES.size())
 		if celebrating:
 			direction_index = posmod(direction_index + floori((CELEBRATION_SECONDS - celebration_left) * 8.0), FACING_NAMES.size())
 		var walking := celebrating or (phase == Phase.PLAYING and (_direction() != Vector2.ZERO or terrain_moving))
 		var animation_name: String = ("walk_" if walking else "idle_") + FACING_NAMES[direction_index]
-		if player_visual.animation != animation_name:
-			player_visual.play(animation_name)
-		elif walking and not player_visual.is_playing():
-			player_visual.play()
-		elif not walking:
-			player_visual.stop()
+		if not (celebrating and USE_MASCOT_SNES):
+			if player_visual.animation != animation_name:
+				player_visual.play(animation_name)
+			elif walking and not player_visual.is_playing():
+				player_visual.play()
+			elif not walking:
+				player_visual.stop()
 	if phase == Phase.PLAYING:
 		_warm_jungle_ahead()
 	if phase == Phase.PLAYING or phase == Phase.WON:
