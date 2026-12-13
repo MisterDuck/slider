@@ -961,6 +961,12 @@ func _visit_hazards() -> bool:
 		_play_short_cue(240.0, 320.0)
 	if arrival_outcome.hit:
 		_damage_player()
+	if phase == Phase.PLAYING and not _visit_dynamic_floor():
+		queue_redraw()
+		return true
+	if phase == Phase.PLAYING and not effects.has("freeze"):
+		if enemy_system.tick_projectiles(rows, 0.0, player_pos, _enemy_view()):
+			_damage_player()
 	if phase == Phase.PLAYING:
 		_paint_overlap()
 	if phase == Phase.PLAYING:

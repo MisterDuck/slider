@@ -44,3 +44,16 @@ Enter **H6ZD** for level 6. Teal rings at (3,1) to (10,1) are one-way; (2,4) and
 
 ### Explosions and platforms test level
 Enter **P7FX** for level 7. Cracked tiles start a 1s fuse on entry, then trigger cardinal neighbors after 0.25s; destroyed tiles become permanent holes until retry. Destruction resolves required tiles once. Blast damage uses center cell, unsupported falls cost one life even with barrier (provisional). Wooden platforms carry the player with steering/attacks enabled, default 2 tiles/sec and 2s waits; second platform has zero wait. Paths support ping-pong and closed loops, including multi-stop routes. Ordinary enemies cannot cross gaps; Wisps can. Shots cross voids. Center-on-deck support and no enemy boarding are provisional. Ordinary bypass routes exist; no required random pickup. Run `godot --headless --path . --script res://tests/dynamic_floor_smoke.gd` after import. Existing maps and generated previews remain unchanged.
+
+
+## Run the combined regression suite
+
+From the project directory on a machine with Python 3 and Godot installed:
+
+```powershell
+python tools/run_smoke.py
+# Or specify the actual console executable if Godot is not on PATH:
+python tools/run_smoke.py --godot 'C:\path\to\Godot_v4.8-stable_win64_console.exe'
+```
+
+The runner imports the project once, discovers every `tests/*_smoke.gd`, runs each in a separate headless Godot process with a timeout, and prints a pass/fail summary. It requires a PASS marker, zero exit status and no engine ERROR lines. Logs are written to the ignored `.godot/smoke-logs/` folder. Use `--gameplay-only` to omit the jungle-art checks; `--skip-import` only after a successful import. It does not test controller feel, visual quality, audio mix or dynamic solvability. See [combined playtest checklist](docs/PLAYTEST.md) for those manual checks. Current engine results are not yet available.

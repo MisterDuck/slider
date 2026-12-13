@@ -57,6 +57,8 @@ func _run() -> void:
 		return
 	board._reset_board()
 	board.phase = 1
+	# Movement assertion must not be affected by a randomly collected pickup.
+	board.pickups.wait_left = 50.0
 	Input.action_press("move_right")
 	Input.action_press("move_down")
 	board._physics_process(0.25)

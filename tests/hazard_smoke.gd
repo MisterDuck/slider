@@ -119,6 +119,28 @@ func _run() -> void:
 	if game.player_pos != Vector2(3.5, 6.5) or game.phase != 6 or game.lives != stock - 1:
 		_fail("Teleport arrival must take normal trap damage.")
 		return
+	# An existing hostile shot at the destination must hit immediately,
+	# even when the player could otherwise steer away in the same tick.
+	game._load_campaign(5)
+	game.phase = 1
+	game.lives = 3
+	game.enemy_system.projectiles.append({"pos": Vector2(10.5, 1.5), "dir": Vector2.RIGHT})
+	game.player_pos = Vector2(3.5, 1.5)
+	game._visit_hazards()
+	if game.phase != 6 or game.lives != 2 or not game.enemy_system.projectiles.is_empty():
+		_fail("Teleport arrival must check hostile projectile overlap immediately.")
+		return
+	# A designer link can lead to unsupported floor in a mixed fixture.
+	game.terrain = Terrain.build(game.rows, [{"kind": "teleport", "cell": Vector2i(2, 1), "destination": Vector2i(3, 6)}, {"kind": "gap", "cell": Vector2i(3, 6)}])
+	game._reset_board()
+	game.phase = 1
+	game.lives = 3
+	game.effects["barrier"] = 20.0
+	game.player_pos = Vector2(2.5, 1.5)
+	game._visit_hazards()
+	if game.phase != 6 or game.lives != 2 or game.player_pos != Vector2(3.5, 6.5):
+		_fail("Arrival over unsupported ground must fall before painting or moving.")
+		return
 	print("PASS: neutral hazards, teleport links/lock, trap cycles, barrier/grip, pause/retry, arrival damage")
 	quit(0)
 

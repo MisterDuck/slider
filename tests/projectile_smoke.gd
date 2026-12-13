@@ -33,6 +33,7 @@ func _run() -> void:
 		_fail("Pause must freeze both projectile movement and firing cooldown.")
 		return
 	game.phase = 1
+	game.pickups.wait_left = 50.0
 	game._physics_process(0.5)
 	game._fire()
 	if game.shots.size() != 2:

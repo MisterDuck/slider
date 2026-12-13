@@ -225,6 +225,7 @@ func _run() -> void:
 	if game.enemy_system.enemies.size() != 2 or game.enemy_system.enemies[0].kind != "charger" or game.enemy_system.enemies[1].kind != "spitter":
 		_fail("Fourth combat fixture must contain both new enemy types.")
 		return
+	game.pickups.wait_left = 50.0
 	game.enemy_system.projectiles.append({"pos": game.player_pos, "dir": Vector2.RIGHT})
 	game.lives = 3
 	game._physics_process(0.01)
