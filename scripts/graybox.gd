@@ -3,6 +3,7 @@ extends Node2D
 
 const Generator = preload("res://scripts/level_generator.gd")
 const Rules = preload("res://scripts/tile_rules.gd")
+const ChameleonFrames = preload("res://art/chameleon/sprites/chameleon_frames.tres")
 
 const CELL := 44
 const VIEW_CELLS := 12
@@ -15,6 +16,9 @@ const SPAWN_RETRY_DELAY := 12.0
 const TIME_PICKUP_SECONDS := 25.0
 const TILE_POINTS := 10 # Prototype balance; final values still need approval.
 const RUN_LIVES := 3
+const COLOR_FADE_SECONDS := 0.4 # Visual only; logical restoration remains immediate.
+const SCENERY_FADE_SECONDS := 0.8
+const FACING_NAMES := ["e", "se", "s", "sw", "w", "nw", "n", "ne"]
 const SHOT_SPEED := 9.0
 const SHOT_COOLDOWN := 0.35
 const SHOT_LIFETIME := 0.9
@@ -87,9 +91,12 @@ var player := Vector2i(1, 1)
 var player_pos := Vector2(1.5, 1.5)
 var facing := Vector2.RIGHT
 var clean_cells: Dictionary = {}
+var visual_fades: Dictionary = {}
+var scenery_fade := 0.0
 var dirty_count := 0
 var remaining := START_TIME
 var hud: Label
+var player_visual: AnimatedSprite2D
 
 
 func _ready() -> void:
@@ -100,6 +107,11 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	layer.add_child(hud)
+	player_visual = AnimatedSprite2D.new()
+	player_visual.sprite_frames = ChameleonFrames
+	player_visual.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	player_visual.scale = Vector2(2.0, 2.0)
+	add_child(player_visual)
 	_load_fixed()
 	_update_hud()
 	queue_redraw()
@@ -163,6 +175,8 @@ func _reset_board() -> void:
 	player_pos = Vector2(player) + Vector2(0.5, 0.5)
 	facing = Vector2.RIGHT
 	clean_cells.clear()
+	visual_fades.clear()
+	scenery_fade = 0.0
 	dirty_count = 0
 	for y in rows.size():
 		for x in rows[y].length():
@@ -188,12 +202,44 @@ func _reset_board() -> void:
 func _paint_overlap(award_score: bool = true) -> void:
 	var painted := Rules.paint_overlaps(rows, player_pos, clean_cells)
 	dirty_count -= painted
+	if painted > 0:
+		for cell in clean_cells:
+			if not visual_fades.has(cell):
+				visual_fades[cell] = 0.0 if award_score else 1.0
 	if preset < 0 and award_score:
 		score += painted * TILE_POINTS
 	if dirty_count == 0 and phase == Phase.PLAYING:
 		if preset < 0:
 			score += ceili(remaining) # Provisional level-end time bonus, once per clear.
 		phase = Phase.WON
+
+
+func _process(delta: float) -> void:
+	if player_visual == null:
+		return
+	player_visual.visible = phase != Phase.TITLE and phase != Phase.CODE_ENTRY and phase != Phase.SEED_ENTRY
+	if player_visual.visible:
+		player_visual.position = VIEW_ORIGIN + player_pos * CELL - Vector2(_camera_x(), 0.0)
+		var direction_index := posmod(roundi(atan2(facing.y, facing.x) / (PI / 4.0)), FACING_NAMES.size())
+		var walking := phase == Phase.PLAYING and _direction() != Vector2.ZERO
+		var animation_name: String = ("walk_" if walking else "idle_") + FACING_NAMES[direction_index]
+		if player_visual.animation != animation_name:
+			player_visual.play(animation_name)
+		elif walking and not player_visual.is_playing():
+			player_visual.play()
+		elif not walking:
+			player_visual.stop()
+	if phase == Phase.PLAYING or phase == Phase.WON:
+		var changed := false
+		for cell in visual_fades:
+			if visual_fades[cell] < 1.0:
+				visual_fades[cell] = minf(1.0, visual_fades[cell] + delta / COLOR_FADE_SECONDS)
+				changed = true
+		if phase == Phase.WON and scenery_fade < 1.0:
+			scenery_fade = minf(1.0, scenery_fade + delta / SCENERY_FADE_SECONDS)
+			changed = true
+		if changed:
+			queue_redraw()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -643,18 +689,24 @@ func _draw() -> void:
 				continue
 			rect = rect.intersection(viewport)
 			if rows[y][x] == "#":
-				draw_rect(rect, Color("#304454"))
+				draw_rect(rect, Color("#5d625b").lerp(Color("#416643"), scenery_fade))
 			elif rows[y][x] == "E":
 				draw_rect(rect, Color("#3d3154"))
 				var hole_center := VIEW_ORIGIN + (Vector2(cell) + Vector2(0.5, 0.5)) * CELL - Vector2(camera_x, 0)
 				if viewport.has_point(hole_center):
 					draw_circle(hole_center, CELL * 0.30, Color("#100d1b"))
 					draw_arc(hole_center, CELL * 0.32, 0.0, TAU, 16, Color("#927bc7"), 2.0)
-			elif clean_cells.has(cell):
-				draw_rect(rect, Color("#8cd5a5"))
 			else:
-				draw_rect(rect, Color("#dd876f"))
-	var center := VIEW_ORIGIN + player_pos * CELL - Vector2(camera_x, 0)
+				var fade: float = visual_fades.get(cell, 0.0) if clean_cells.has(cell) else 0.0
+				draw_rect(rect, Color("#727a71").lerp(Color("#49945c"), fade))
+				# Keep the same tiny leaf-like texture before and after restoring color.
+				var motif := Rect2(VIEW_ORIGIN + Vector2(x * CELL + 8 - camera_x, y * CELL + 9), Vector2(8, 3))
+				if motif.intersects(viewport):
+					draw_rect(motif.intersection(viewport), Color("#90998f").lerp(Color("#86bf79"), fade))
+				if clean_cells.has(cell):
+					var status_mark := Rect2(VIEW_ORIGIN + Vector2(x * CELL + 32 - camera_x, y * CELL + 34), Vector2(5, 3))
+					if status_mark.intersects(viewport):
+						draw_rect(status_mark.intersection(viewport), Color("#e0e6bc"))
 	if preset < 0 and not time_pickup_collected and time_pickup_pos.x >= 0:
 		var clock_center := VIEW_ORIGIN + (Vector2(time_pickup_pos) + Vector2(0.5, 0.5)) * CELL - Vector2(camera_x, 0)
 		if viewport.has_point(clock_center):
@@ -675,8 +727,6 @@ func _draw() -> void:
 		var projectile := VIEW_ORIGIN + shot_pos * CELL - Vector2(camera_x, 0)
 		if viewport.has_point(projectile):
 			draw_circle(projectile, CELL * 0.10, Color("#fff6e7"))
-	draw_circle(center, CELL * Rules.PLAYER_RADIUS, Color("#f7db76"))
-	draw_line(center, center + Vector2(facing) * CELL * 0.28, Color("#354052"), 4.0)
 
 
 func _camera_x() -> float:

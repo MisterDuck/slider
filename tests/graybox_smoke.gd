@@ -25,6 +25,26 @@ func _run() -> void:
 	if board.dirty_count != first_count - 1:
 		_fail("Crossing the overlap threshold must paint without reaching the tile center.")
 		return
+	var restored := Vector2i(2, 1)
+	if not board.clean_cells.has(restored) or board.visual_fades.get(restored, -1.0) != 0.0:
+		_fail("A newly restored tile must change logically before the color fade begins.")
+		return
+	var score_before: int = board.score
+	board._process(0.2)
+	var midway: float = board.visual_fades[restored]
+	if midway < 0.49 or midway > 0.51 or board.dirty_count != first_count - 1 or board.score != score_before:
+		_fail("The visual fade must not change the logical objective or score.")
+		return
+	board.phase = 2 # PAUSED
+	board._process(1.0)
+	if board.visual_fades[restored] != midway:
+		_fail("Pausing must freeze color restoration animations.")
+		return
+	board.phase = 1
+	board._process(0.2)
+	if board.visual_fades[restored] != 1.0:
+		_fail("The restored tile should finish its fade after active gameplay resumes.")
+		return
 	board._move(Vector2.LEFT, 0.6)
 	board._move(Vector2.RIGHT, 0.6)
 	if board.dirty_count != first_count - 1:
@@ -41,6 +61,10 @@ func _run() -> void:
 	Input.action_press("move_right")
 	Input.action_press("move_down")
 	board._physics_process(0.25)
+	board._process(0.016)
+	if board.player_visual.sprite_frames == null or board.player_visual.animation != "walk_se":
+		_fail("The chameleon should display a diagonal walking animation.")
+		return
 	Input.action_release("move_right")
 	Input.action_release("move_down")
 	if absf(board.player_pos.distance_to(Vector2(1.5, 1.5)) - 1.0) > 0.01 or board.player_pos.x <= 1.5 or board.player_pos.y <= 1.5:
@@ -73,8 +97,12 @@ func _run() -> void:
 	if board.dirty_count != 0 or board.phase != 3: # WON
 		_fail("A route through all traversable cells must win the level.")
 		return
+	board._process(0.4)
+	if board.scenery_fade <= 0.0 or board.scenery_fade >= 1.0:
+		_fail("Scenery should regain color gradually only after logical victory.")
+		return
 	board._reset_board()
-	if board.dirty_count != first_count:
+	if board.dirty_count != first_count or board.scenery_fade != 0.0:
 		_fail("Restart must restore the initial dirty count.")
 		return
 	board.phase = 2 # PAUSED
