@@ -20,11 +20,17 @@ func _run() -> void:
 			if result.is_empty() or not Generator.verify(result.rows, result.spawn, result.witness):
 				_fail("No certified route for preset %d seed %d" % [preset, seed_number])
 				return
+			if result.version != Generator.VERSION:
+				_fail("Generated map must carry its seed-format version.")
+				return
 			if result != Generator.generate(seed_number, preset):
 				_fail("Generator is not deterministic for preset %d seed %d" % [preset, seed_number])
 				return
 			if result.time <= result.witness.size() * Generator.STEP_SECONDS:
 				_fail("The level timer is shorter than its route.")
+				return
+			if result.rows.size() != board.VIEW_CELLS or result.rows[0].length() <= board.VIEW_CELLS:
+				_fail("Generated levels must keep a fixed visible height and scroll horizontally.")
 				return
 			for row in result.rows:
 				for cell in row:

@@ -1,6 +1,8 @@
 extends SceneTree
 ## Validates progression and the first original score/combat loop.
 
+const Generator = preload("res://scripts/level_generator.gd")
+
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -21,6 +23,21 @@ func _run() -> void:
 		var route: Array[Vector2i] = []
 		var visited: Dictionary = {}
 		_build_route(game.rows, game.player, visited, route)
+		if game.rows.size() != game.VIEW_CELLS or game.rows[0].length() <= game.VIEW_CELLS:
+			_fail("Campaign stages must be wide and fit the fixed-height viewport.")
+			return
+		if game._camera_x() != 0.0:
+			_fail("The camera must stop at the left edge of the world.")
+			return
+		game.player_pos = Vector2(game.rows[0].length() - 1.5, 1.5)
+		if absf(game._camera_x() - (game.rows[0].length() - game.VIEW_CELLS) * game.CELL) > 0.01:
+			_fail("The camera must stop at the right edge of the world.")
+			return
+		game._reset_board()
+		game.phase = 1
+		if route.size() * Generator.STEP_SECONDS > game.level_time:
+			_fail("Campaign stage %d lacks time for a complete route." % [level_index + 1])
+			return
 		for direction in route:
 			game._move(Vector2(direction), 1.0)
 		if game.dirty_count != 0 or game.phase != 3:

@@ -5,7 +5,8 @@ const Generator = preload("res://scripts/level_generator.gd")
 const Rules = preload("res://scripts/tile_rules.gd")
 
 const CELL := 44
-const ORIGIN := Vector2i(172, 132)
+const VIEW_CELLS := 12
+const VIEW_ORIGIN := Vector2(216, 132)
 const SPEED := 4.0 # Tile widths per second; initial estimate from the reference video.
 const ENEMY_SPEED := 1.5
 const SHOT_SPEED := 9.0
@@ -28,17 +29,11 @@ const MAP := [
 ]
 
 const LEVELS := [
-	{"rows": MAP, "time": 150.0, "pickup": Vector2i(8, 4)},
-	{"rows": [
-		"##############", "#............#", "#.##....##...#", "#............#",
-		"#...##.......#", "#............#", "#......##....#", "#............#",
-		"#..##........#", "#............#", "#............#", "##############",
-	], "time": 130.0, "pickup": Vector2i(11, 8), "enemy_a": Vector2(7.5, 4.5), "enemy_b": Vector2(11.5, 4.5)},
-	{"rows": [
-		"##############", "#............#", "#..###.......#", "#............#",
-		"#.......##...#", "#............#", "#..##........#", "#............#",
-		"#.......###..#", "#............#", "#............#", "##############",
-	], "time": 120.0, "pickup": Vector2i(11, 2), "enemy_a": Vector2(3.5, 7.5), "enemy_b": Vector2(9.5, 7.5)},
+	{"width": 24, "walls": [Vector3i(17, 3, 3), Vector3i(18, 7, 2)], "time": 150.0, "pickup": Vector2i(20, 4)},
+	{"width": 28, "walls": [Vector3i(17, 2, 3), Vector3i(20, 6, 4), Vector3i(16, 9, 3)],
+		"time": 200.0, "pickup": Vector2i(24, 8), "enemy_a": Vector2(18.5, 4.5), "enemy_b": Vector2(23.5, 4.5)},
+	{"width": 32, "walls": [Vector3i(16, 2, 4), Vector3i(22, 5, 5), Vector3i(17, 8, 3)],
+		"time": 240.0, "pickup": Vector2i(26, 2), "enemy_a": Vector2(19.5, 7.5), "enemy_b": Vector2(26.5, 7.5)},
 ]
 const MENU := ["Handcrafted campaign", "Generated: small", "Generated: medium", "Generated: large", "Play a seed"]
 const KEYPAD := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "DEL", "0", "PLAY"]
@@ -300,10 +295,22 @@ func _load_campaign(index: int) -> void:
 	pickup_pos = level.pickup
 	enemy_a = level.get("enemy_a", Vector2.ZERO)
 	enemy_b = level.get("enemy_b", Vector2.ZERO)
-	rows.clear()
-	for row in level.rows:
-		rows.append(row)
+	rows = _build_campaign_rows(level)
 	_reset_board()
+
+
+func _build_campaign_rows(level: Dictionary) -> Array[String]:
+	var built: Array[String] = []
+	var width: int = level.width
+	for y in MAP.size():
+		if y == 0 or y == MAP.size() - 1:
+			built.append("#".repeat(width))
+		else:
+			built.append(MAP[y].substr(0, MAP[y].length() - 1) + ".".repeat(width - MAP[y].length()) + "#")
+	for wall: Vector3i in level.walls:
+		var row := built[wall.y]
+		built[wall.y] = row.substr(0, wall.x) + "#".repeat(wall.z) + row.substr(wall.x + wall.z)
+	return built
 
 
 func _load_generated(next_preset: int, next_seed: int) -> bool:
@@ -452,7 +459,7 @@ func _update_hud() -> void:
 			if not generation_error.is_empty():
 				hud.text += "\n" + generation_error
 		Phase.SEED_ENTRY:
-			hud.text = "PLAY A SEED   |   %s\nStart: change size   B / Backspace: menu\nSeed (0–4294967295): %s\n" % [["Small", "Medium", "Large"][seed_preset], seed_text]
+			hud.text = "PLAY A SEED   |   %s   v%d\nStart: change size   B / Backspace: menu\nSeed (0–4294967295): %s\n" % [["Small", "Medium", "Large"][seed_preset], Generator.VERSION, seed_text]
 			for i in KEYPAD.size():
 				if i % 3 == 0:
 					hud.text += "\n"
@@ -461,14 +468,14 @@ func _update_hud() -> void:
 			if preset < 0:
 				hud.text = "Level: %d/%d   Dirty: %d   Time: %d   Score: %d\nMove: WASD/Stick   Fire: Space/A   Pause: Esc/Start" % [campaign_level + 1, LEVELS.size(), dirty_count, ceili(remaining), score]
 			else:
-				hud.text = "Dirty: %d   Time: %d   Seed: %d\nWASD / Arrows / Stick / D-pad    Esc / Start: pause" % [dirty_count, ceili(remaining), seed]
+				hud.text = "Dirty: %d   Time: %d   Seed: %d v%d\nWASD / Arrows / Stick / D-pad    Esc / Start: pause" % [dirty_count, ceili(remaining), seed, Generator.VERSION]
 		Phase.PAUSED:
 			hud.text = "PAUSED   |   Esc / Start: resume   Enter / A: retry\nR / X: %s    Backspace / B: menu" % ["restart level" if preset < 0 else "new seed"]
 		Phase.WON:
 			if preset < 0:
 				hud.text = "LEVEL %d CLEAN!   Score: %d\nEnter / A: %s     Backspace / B: menu" % [campaign_level + 1, score, "next level" if campaign_level + 1 < LEVELS.size() else "finish campaign"]
 			else:
-				hud.text = "ALL TILES CLEAN!   Seed: %d   |   Enter / A: retry\nR / X: new seed    Backspace / B: menu" % seed
+				hud.text = "ALL TILES CLEAN!   Seed: %d v%d   |   Enter / A: retry\nR / X: new seed    Backspace / B: menu" % [seed, Generator.VERSION]
 		Phase.LOST:
 			hud.text = "TIME UP%s   |   Enter / A: retry\nR / X: %s    Backspace / B: menu" % ["   Seed: %d" % seed if preset >= 0 else "", "restart level" if preset < 0 else "new seed"]
 		Phase.HIT:
@@ -479,27 +486,40 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, Vector2(960, 720)), Color("#101c26"))
 	if phase == Phase.TITLE or phase == Phase.SEED_ENTRY:
 		return
-	var tile_size := 44 if preset < 0 else 36
-	var origin := ORIGIN if preset < 0 else Vector2i((960 - rows[0].length() * tile_size) / 2, 170)
+	var viewport := Rect2(VIEW_ORIGIN, Vector2.ONE * VIEW_CELLS * CELL)
+	var camera_x := _camera_x()
+	draw_rect(viewport, Color("#172936"))
 	for y in rows.size():
 		for x in rows[y].length():
 			var cell := Vector2i(x, y)
-			var rect := Rect2(Vector2(origin + cell * tile_size), Vector2(tile_size - 2, tile_size - 2))
+			var rect := Rect2(VIEW_ORIGIN + Vector2(x * CELL - camera_x, y * CELL), Vector2(CELL - 2, CELL - 2))
+			if not rect.intersects(viewport):
+				continue
+			rect = rect.intersection(viewport)
 			if rows[y][x] == "#":
 				draw_rect(rect, Color("#304454"))
 			elif clean_cells.has(cell):
 				draw_rect(rect, Color("#8cd5a5"))
 			else:
 				draw_rect(rect, Color("#dd876f"))
-	var center := Vector2(origin) + player_pos * tile_size
+	var center := VIEW_ORIGIN + player_pos * CELL - Vector2(camera_x, 0)
 	if preset < 0 and not pickup_collected:
-		var item_center := Vector2(origin) + (Vector2(pickup_pos) + Vector2(0.5, 0.5)) * tile_size
-		draw_circle(item_center, tile_size * 0.17, Color("#ffe17b"))
+		var item_center := VIEW_ORIGIN + (Vector2(pickup_pos) + Vector2(0.5, 0.5)) * CELL - Vector2(camera_x, 0)
+		if viewport.has_point(item_center):
+			draw_circle(item_center, CELL * 0.17, Color("#ffe17b"))
 	if enemy_active:
-		var foe_center := Vector2(origin) + enemy_pos * tile_size
-		draw_circle(foe_center, tile_size * 0.30, Color("#ac77e5"))
-		draw_arc(foe_center, tile_size * 0.24, 0.0, TAU, 16, Color("#4b225e"), 2.0)
+		var foe_center := VIEW_ORIGIN + enemy_pos * CELL - Vector2(camera_x, 0)
+		if viewport.has_point(foe_center):
+			draw_circle(foe_center, CELL * 0.30, Color("#ac77e5"))
+			draw_arc(foe_center, CELL * 0.24, 0.0, TAU, 16, Color("#4b225e"), 2.0)
 	if shot_active:
-		draw_circle(Vector2(origin) + shot_pos * tile_size, tile_size * 0.10, Color("#fff6e7"))
-	draw_circle(center, tile_size * Rules.PLAYER_RADIUS, Color("#f7db76"))
-	draw_line(center, center + Vector2(facing) * tile_size * 0.28, Color("#354052"), 4.0)
+		var projectile := VIEW_ORIGIN + shot_pos * CELL - Vector2(camera_x, 0)
+		if viewport.has_point(projectile):
+			draw_circle(projectile, CELL * 0.10, Color("#fff6e7"))
+	draw_circle(center, CELL * Rules.PLAYER_RADIUS, Color("#f7db76"))
+	draw_line(center, center + Vector2(facing) * CELL * 0.28, Color("#354052"), 4.0)
+
+
+func _camera_x() -> float:
+	var world_width := rows[0].length() * CELL
+	return clampf(player_pos.x * CELL - VIEW_CELLS * CELL / 2.0, 0.0, maxf(0.0, world_width - VIEW_CELLS * CELL))

@@ -95,9 +95,9 @@ func _build_route(board: Node, cell: Vector2i, visited: Dictionary, route: Array
 	visited[cell] = true
 	for direction in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
 		var next: Vector2i = cell + direction
-		if next.y < 0 or next.y >= board.MAP.size() or next.x < 0 or next.x >= board.MAP[0].length():
+		if next.y < 0 or next.y >= board.rows.size() or next.x < 0 or next.x >= board.rows[0].length():
 			continue
-		if board.MAP[next.y][next.x] == "#" or visited.has(next):
+		if board.rows[next.y][next.x] == "#" or visited.has(next):
 			continue
 		route.append(direction)
 		_build_route(board, next, visited, route)
