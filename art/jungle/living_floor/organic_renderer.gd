@@ -1,6 +1,7 @@
 extends RefCounted
 ## Organic visual restoration. The logical board is never modified here.
 const V3 = preload("res://art/jungle/v3/jungle_renderer.gd")
+const Decor = preload("res://art/jungle/layered_v1/decoration_layer.gd")
 const ATLAS: Texture2D = preload("res://art/jungle/living_floor/materials.png")
 const MATERIAL_COLUMNS: Array[int] = [0, 1, 3, 4] # no brown earth column
 const DIRS: Array[Vector2i] = [
@@ -23,6 +24,10 @@ const MASK_BORDER := 7
 
 var source_atlas: Texture2D = ATLAS
 var clustered_materials: bool = false
+var layered_materials: bool = false
+var decorations_enabled: bool = false
+var decoration_seed: int = 0
+var decoration_layer := Decor.new()
 var atlas_image: Image
 var base_cache: Dictionary = {}
 var edge_cache: Dictionary = {}
@@ -39,6 +44,20 @@ func set_source_atlas(texture: Texture2D, use_clusters: bool = false) -> void:
 	base_cache.clear()
 	edge_cache.clear()
 	patch_layout_cache.clear()
+	corner_bleed_cache.clear()
+
+
+func set_decoration_options(layered: bool, enabled: bool, art_seed: int) -> void:
+	# Non-layered themes do not depend on decoration settings.
+	var active: bool = layered and enabled
+	var next_seed: int = art_seed if active else 0
+	if layered_materials == layered and decorations_enabled == active and decoration_seed == next_seed:
+		return
+	layered_materials = layered
+	decorations_enabled = active
+	decoration_seed = next_seed
+	base_cache.clear()
+	edge_cache.clear()
 	corner_bleed_cache.clear()
 
 
@@ -217,7 +236,7 @@ func _base_for(cell: Vector2i) -> Dictionary:
 				var nearest: Vector2i = Vector2i(floori(u + 0.5), floori(v + 0.5))
 				var g: Color = _material_pixel(nearest, p, false)
 				# A subtle one-native-pixel seam on dormant floor only.
-				if x == 0 or y == 0:
+				if not layered_materials and (x == 0 or y == 0):
 					g = g.darkened(0.07)
 				gray.set_pixel(x, y, g)
 				living.set_pixel(x, y, _material_pixel(nearest, p, true))
@@ -233,7 +252,16 @@ func _base_for(cell: Vector2i) -> Dictionary:
 					living.set_pixel(x, y, color)
 				else:
 					gray.set_pixel(x, y, color)
-	var result := {"gray": ImageTexture.create_from_image(gray), "live": ImageTexture.create_from_image(living), "image": living, "gray_image": gray}
+	# Keep the undecorated material separately; it is also the substrate
+	# under blocked cells. Floor flowers/litter enter the live restoration
+	# mask with the grass, never float over unpainted gray or walls.
+	var underlay: Image = living
+	if layered_materials and decorations_enabled:
+		var kind: int = Decor.floor_kind(cell, decoration_seed)
+		if kind >= 0:
+			living = underlay.duplicate()
+			decoration_layer.stamp_floor(living, cell, decoration_seed, kind)
+	var result := {"gray": ImageTexture.create_from_image(gray), "live": ImageTexture.create_from_image(living), "image": living, "gray_image": gray, "underlay": underlay}
 	base_cache[cell] = result
 	return result
 

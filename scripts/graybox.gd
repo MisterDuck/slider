@@ -22,7 +22,10 @@ const IntegratedScenery = preload("res://art/jungle/integrated/scenery_renderer.
 const SNESMaterials: Texture2D = preload("res://art/jungle/snes_v2/materials.png")
 const SNESFoliage: Texture2D = preload("res://art/jungle/snes_v2/foliage.png")
 const SNESBackdrop: Texture2D = preload("res://art/jungle/snes_v2/backdrop.png")
-enum JungleTheme { CLASSIC, SNES }
+const LayeredMaterials: Texture2D = preload("res://art/jungle/layered_v1/materials.png")
+const LayeredFoliage: Texture2D = preload("res://art/jungle/layered_v1/foliage.png")
+const LayeredBackdrop: Texture2D = preload("res://art/jungle/layered_v1/backdrop.png")
+enum JungleTheme { CLASSIC, SNES, LAYERED }
 const DEFAULT_JUNGLE_THEME: JungleTheme = JungleTheme.SNES
 const USE_INTEGRATED_SCENERY := true # organic wall substrate and unframed perimeter
 const USE_ORGANIC_FLOOR := true # blended materials and neighbor-aware restoration
@@ -166,6 +169,8 @@ var facing := Vector2.RIGHT
 var clean_cells: Dictionary = {}
 var visual_fades: Dictionary = {}
 var jungle_theme: JungleTheme = DEFAULT_JUNGLE_THEME
+var jungle_decorations := true
+var jungle_art_seed := 43
 var organic_floor := OrganicFloor.new()
 var integrated_scenery := IntegratedScenery.new()
 var scenery_fade := 0.0
@@ -214,6 +219,8 @@ func _setup_input() -> void:
 	_bind_key("restart", KEY_R)
 	_bind_key("back", KEY_BACKSPACE)
 	_bind_key("toggle_jungle_theme", KEY_T)
+	_bind_key("toggle_jungle_decorations", KEY_U)
+	_bind_key("reroll_jungle_decorations", KEY_I)
 	_bind_pad("move_left", JOY_BUTTON_DPAD_LEFT)
 	_bind_pad("move_right", JOY_BUTTON_DPAD_RIGHT)
 	_bind_pad("move_up", JOY_BUTTON_DPAD_UP)
@@ -292,8 +299,30 @@ func _reset_board() -> void:
 
 
 func _configure_jungle_theme() -> void:
-	organic_floor.set_source_atlas(SNESMaterials if jungle_theme == JungleTheme.SNES else OrganicFloor.ATLAS, jungle_theme == JungleTheme.SNES)
-	integrated_scenery.set_source_atlas(SNESFoliage if jungle_theme == JungleTheme.SNES else IntegratedScenery.ATLAS)
+	var layered: bool = jungle_theme == JungleTheme.LAYERED
+	var floor_atlas: Texture2D = LayeredMaterials if layered else (SNESMaterials if jungle_theme == JungleTheme.SNES else OrganicFloor.ATLAS)
+	var wall_atlas: Texture2D = LayeredFoliage if layered else (SNESFoliage if jungle_theme == JungleTheme.SNES else IntegratedScenery.ATLAS)
+	organic_floor.set_source_atlas(floor_atlas, jungle_theme != JungleTheme.CLASSIC)
+	integrated_scenery.set_source_atlas(wall_atlas)
+	_configure_jungle_decorations()
+
+
+func _configure_jungle_decorations() -> void:
+	var layered: bool = jungle_theme == JungleTheme.LAYERED
+	# Art uses its own stable seed, not the gameplay RNG. Retry and camera
+	# movement never reroll placements. Different levels get different seeds.
+	var art_seed: int = jungle_art_seed + (campaign_level * 1009 if preset < 0 else seed)
+	organic_floor.set_decoration_options(layered, jungle_decorations, art_seed)
+	integrated_scenery.set_decoration_options(layered, jungle_decorations, art_seed)
+
+
+func _refresh_jungle_decorations() -> void:
+	_configure_jungle_decorations()
+	if not rows.is_empty():
+		_prepare_jungle_cache()
+	if phase == Phase.TITLE or phase == Phase.PAUSED:
+		_update_hud()
+	queue_redraw()
 
 
 func set_jungle_theme(next_theme: JungleTheme) -> void:
@@ -310,16 +339,21 @@ func set_jungle_theme(next_theme: JungleTheme) -> void:
 
 
 func _jungle_theme_name() -> String:
+	if jungle_theme == JungleTheme.LAYERED:
+		return "Layered"
 	return "SNES" if jungle_theme == JungleTheme.SNES else "Classic"
 
 
 func _jungle_backdrop() -> Texture2D:
+	if jungle_theme == JungleTheme.LAYERED:
+		return LayeredBackdrop
 	return SNESBackdrop if jungle_theme == JungleTheme.SNES else JungleV4.BACKDROP
 
 
 # Warm the initial viewport before gameplay; then prepare upcoming columns
 # incrementally, outside _draw. Current maps are at most 34 x 12 cells.
 func _prepare_jungle_cache() -> void:
+	_configure_jungle_decorations()
 	jungle_warm_cells.clear()
 	jungle_warm_index = 0
 	integrated_scenery.cache.clear()
@@ -442,7 +476,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("toggle_jungle_theme"):
-		set_jungle_theme(JungleTheme.CLASSIC if jungle_theme == JungleTheme.SNES else JungleTheme.SNES)
+		match jungle_theme:
+			JungleTheme.SNES:
+				set_jungle_theme(JungleTheme.LAYERED)
+			JungleTheme.LAYERED:
+				set_jungle_theme(JungleTheme.CLASSIC)
+			JungleTheme.CLASSIC:
+				set_jungle_theme(JungleTheme.SNES)
+		get_viewport().set_input_as_handled()
+		return
+	if jungle_theme == JungleTheme.LAYERED and event.is_action_pressed("toggle_jungle_decorations"):
+		jungle_decorations = not jungle_decorations
+		_refresh_jungle_decorations()
+		get_viewport().set_input_as_handled()
+		return
+	if jungle_theme == JungleTheme.LAYERED and event.is_action_pressed("reroll_jungle_decorations"):
+		jungle_art_seed = posmod(jungle_art_seed + 1, 1000000)
+		_refresh_jungle_decorations()
 		get_viewport().set_input_as_handled()
 		return
 	if _result_visible() and (event.is_action_pressed("move_up") or event.is_action_pressed("move_down")):
@@ -1354,6 +1404,8 @@ func _update_hud() -> void:
 			if not generation_error.is_empty():
 				hud.text += "\n" + generation_error
 			hud.text += "\n\nJungle: %s   T / Y: switch theme" % _jungle_theme_name()
+			if jungle_theme == JungleTheme.LAYERED:
+				hud.text += "\nU: decorations %s   I: reshuffle" % ("on" if jungle_decorations else "off")
 		Phase.SEED_ENTRY:
 			hud.text = "PLAY A SEED   |   %s   v%d\nStart: change size   B / Backspace: menu\nSeed (0–4294967295): %s\n" % [["Small", "Medium", "Large"][seed_preset], Generator.VERSION, seed_text]
 			for i in KEYPAD.size():
@@ -1374,6 +1426,8 @@ func _update_hud() -> void:
 				hud.text = "Dirty: %d   Time: %d   Seed: %d v%d\nWASD / Arrows / Stick / D-pad    Esc / Start: pause" % [dirty_count, ceili(remaining), seed, Generator.VERSION]
 		Phase.PAUSED:
 			hud.text = "PAUSED   |   Esc / Start or Enter / A: resume\nBackspace / B: menu\nJungle: %s   T / Y: switch theme" % _jungle_theme_name()
+			if jungle_theme == JungleTheme.LAYERED:
+				hud.text += "\nU: decorations %s   I: reshuffle" % ("on" if jungle_decorations else "off")
 		Phase.WON:
 			if preset < 0:
 				var final_level := campaign_level + 1 >= LEVELS.size()

@@ -47,6 +47,10 @@ func _run() -> void:
 	key.physical_keycode = KEY_T
 	key.pressed = true
 	game._unhandled_input(key)
+	if game.jungle_theme != game.JungleTheme.LAYERED or not game.organic_floor.layered_materials:
+		_fail("T must first select the new layered candidate.")
+		return
+	game._unhandled_input(key)
 	var classic: Dictionary = game.organic_floor._base_for(cell)
 	var classic_pixels: PackedByteArray = classic.image.get_data()
 	if game.jungle_theme != game.JungleTheme.CLASSIC or game.organic_floor.clustered_materials or game.organic_floor.source_atlas != Organic.ATLAS or game.integrated_scenery.source_atlas != Integrated.ATLAS or game._jungle_backdrop() != ClassicHUD.BACKDROP or classic_pixels == snes_pixels:
@@ -78,7 +82,7 @@ func _run() -> void:
 	if original != wrapped:
 		_fail("SNES material must wrap at native patch boundaries.")
 		return
-	print("PASS: two Jungle themes, native atlas geometry, source/cache switch, keyboard/controller and unchanged attempt")
+	print("PASS: three Jungle themes, native atlas geometry, source/cache switch, keyboard/controller and unchanged attempt")
 	quit(0)
 
 

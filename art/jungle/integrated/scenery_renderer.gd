@@ -3,9 +3,14 @@ extends RefCounted
 const V3 = preload("res://art/jungle/v3/jungle_renderer.gd")
 const Connected = preload("res://art/jungle/floor_v5/connected_renderer.gd")
 const Organic = preload("res://art/jungle/living_floor/organic_renderer.gd")
+const Decor = preload("res://art/jungle/layered_v1/decoration_layer.gd")
 const ATLAS: Texture2D = preload("res://art/jungle/integrated/foliage.png")
 const DIRS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 var source_atlas: Texture2D = ATLAS
+var layered_materials: bool = false
+var decorations_enabled: bool = false
+var decoration_seed: int = 0
+var decoration_layer := Decor.new()
 var atlas_image: Image
 var cache: Dictionary = {}
 var contact_shadow_cache: Dictionary = {}
@@ -21,6 +26,17 @@ func set_source_atlas(texture: Texture2D) -> void:
 	atlas_image = null
 	cache.clear()
 	contact_shadow_cache.clear()
+
+
+func set_decoration_options(layered: bool, enabled: bool, art_seed: int) -> void:
+	var active: bool = layered and enabled
+	var next_seed: int = art_seed if active else 0
+	if layered_materials == layered and decorations_enabled == active and decoration_seed == next_seed:
+		return
+	layered_materials = layered
+	decorations_enabled = active
+	decoration_seed = next_seed
+	cache.clear()
 
 
 static func art_origin(rows: Array[String], cell: Vector2i) -> Vector2i:
@@ -140,7 +156,7 @@ func texture_for(organic: Organic, rows: Array[String], fades: Dictionary, cell:
 	var base: Dictionary = organic._base_for(cell)
 	# Keep CPU source pixels: reading them back from the GPU can stall drawing.
 	var gray: Image = base["gray_image"]
-	var live: Image = base["image"]
+	var live: Image = base.get("underlay", base["image"])
 	var img: Image
 	var changed_sides := 15
 	var partial := false
@@ -157,6 +173,9 @@ func texture_for(organic: Organic, rows: Array[String], fades: Dictionary, cell:
 	if not partial:
 		img = Image.create(32, 32, false, Image.FORMAT_RGBA8)
 	var scenery := float(scenery_step) / 8.0
+	var decoration_kind: int = Decor.wall_kind(rows, cell, decoration_seed) if layered_materials and decorations_enabled else -1
+	var deco_gray: Image = decoration_layer.sprite(decoration_kind, false) if decoration_kind >= 0 else null
+	var deco_live: Image = decoration_layer.sprite(decoration_kind, true) if decoration_kind >= 0 else null
 	var shadow := PackedFloat32Array()
 	if USE_CONTACT_SHADOWS and not V3.is_boundary(rows, cell):
 		shadow = contact_shadow_for(origin)
@@ -173,7 +192,15 @@ func texture_for(organic: Organic, rows: Array[String], fades: Dictionary, cell:
 			var a := atlas_image.get_pixel(origin.x + x, origin.y + y)
 			var b := atlas_image.get_pixel(origin.x + x, origin.y + y + 32)
 			var plant := a.lerp(b, scenery)
-			if not shadow.is_empty():
+			if decoration_kind >= 0:
+				var ornament: Color = deco_gray.get_pixel(x, y).lerp(deco_live.get_pixel(x, y), scenery)
+				if decoration_kind == 4 or decoration_kind == 5:
+					# Rock replaces the foliage silhouette on an already
+					# blocked cell, not a new obstacle on playable floor.
+					plant = ornament
+				else:
+					plant = plant.blend(ornament)
+			if not shadow.is_empty() and decoration_kind != 4 and decoration_kind != 5:
 				var light := 1.0 - shadow[y * 32 + x]
 				color.r *= light
 				color.g *= light
