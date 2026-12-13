@@ -13,6 +13,9 @@ static func draw_orb(canvas: CanvasItem, center: Vector2, kind: String, radius: 
 		"grip": ink = Color("#a8d5a2")
 		"life": ink = Color("#fb8b95")
 		"warp": ink = Color("#d9a2ff")
+		"mystery": ink = Color("#e5b0ff")
+		"freeze": ink = Color("#a4e9ff")
+		"reduced", "reverse": ink = Color("#f58c92")
 		"triple", "four", "eight", "bouncing": ink = Weapons.color_for(kind)
 	canvas.draw_circle(center, radius, Color("#26313b"))
 	canvas.draw_circle(center, radius * 0.84, ink.darkened(0.35))
@@ -24,6 +27,19 @@ static func draw_orb(canvas: CanvasItem, center: Vector2, kind: String, radius: 
 		canvas.draw_line(center + Vector2(-4, 5) * unit, center + Vector2(4, 5) * unit, ink, stroke)
 		canvas.draw_line(center + Vector2(-4, -5) * unit, center + Vector2(4, 5) * unit, ink, stroke)
 		canvas.draw_line(center + Vector2(4, -5) * unit, center + Vector2(-4, 5) * unit, ink, stroke)
+	elif kind == "mystery":
+		canvas.draw_string(ThemeDB.fallback_font, center + Vector2(-4, 5) * unit, "?", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(10, roundi(15 * unit)), ink)
+	elif kind == "freeze":
+		for i in range(3):
+			var heading := Vector2.from_angle(i * PI / 3.0) * 6 * unit
+			canvas.draw_line(center - heading, center + heading, ink, stroke)
+	elif kind == "reduced":
+		canvas.draw_line(center + Vector2(-5, 0) * unit, center + Vector2(5, 0) * unit, ink, stroke * 2)
+	elif kind == "reverse":
+		canvas.draw_line(center + Vector2(-5, -3) * unit, center + Vector2(5, -3) * unit, ink, stroke)
+		canvas.draw_line(center + Vector2(5, -3) * unit, center + Vector2(2, -6) * unit, ink, stroke)
+		canvas.draw_line(center + Vector2(5, 3) * unit, center + Vector2(-5, 3) * unit, ink, stroke)
+		canvas.draw_line(center + Vector2(-5, 3) * unit, center + Vector2(-2, 6) * unit, ink, stroke)
 	elif kind == "barrier":
 		canvas.draw_colored_polygon(PackedVector2Array([center + Vector2(-5,-5)*unit, center + Vector2(5,-5)*unit, center + Vector2(4,2)*unit, center + Vector2(0,6)*unit, center + Vector2(-4,2)*unit]), ink)
 	elif kind == "speed":

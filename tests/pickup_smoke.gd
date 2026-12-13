@@ -102,7 +102,84 @@ func _run() -> void:
 	if game.scenery_fade != 0.0:
 		_fail("Warp must not restore skipped scenery.")
 		return
-	print("PASS: pickup schedule, offscreen lifetime, weights, time, utilities, cap, barrier, pause, warp")
+	# Mystery distribution and eligibility are deterministic with a seeded RNG.
+	if not Pickups.eligible_weights(3, 9).has("mystery"):
+		_fail("Mystery must be back in the normal spawn pool.")
+		return
+	var positive_count := 0
+	for i in range(5000):
+		var outcome := scheduler.choose_mystery(false, false, false, false)
+		if outcome in ["life", "freeze", "lose_weapon", "spawn_enemies", ""]:
+			_fail("Mystery must exclude ineligible outcomes.")
+			return
+		if Pickups.POSITIVE_WEIGHTS.has(outcome):
+			positive_count += 1
+	if absf(float(positive_count) / 5000.0 - 0.6) > 0.035:
+		_fail("Category-first selection must preserve the 60/40 split.")
+		return
+	game._load_campaign(0)
+	game.phase = 1
+	game._resolve_mystery("reduced")
+	if game._movement_speed() != 3.0:
+		_fail("Reduced speed must multiply by 0.75.")
+		return
+	game._resolve_mystery("speed")
+	if game._movement_speed() != 4.5:
+		_fail("Speed effects must multiply independently.")
+		return
+	game._resolve_mystery("reverse")
+	if Vector2(game._control_direction(Vector2(1, 1))).distance_to(Vector2(-1, -1).normalized()) > 0.001:
+		_fail("Reversal must invert both axes.")
+		return
+	game._resolve_mystery("freeze")
+	var foe_pos: Vector2 = game.enemy_system.enemies[0].pos
+	var portal_left: float = game.enemy_system.portals[0].remaining
+	game.enemy_system.projectiles.append({"pos": game.player_pos, "dir": Vector2.RIGHT})
+	var stock: int = game.lives
+	game.pickups.wait_left = 50.0
+	game._physics_process(10.0)
+	if game.lives != stock or game.effects.freeze != 1.0 or game.enemy_system.enemies[0].pos != foe_pos or game.enemy_system.portals[0].remaining != portal_left:
+		_fail("Freeze must suspend enemies, contact, projectiles and portals through warning.")
+		return
+	game._physics_process(1.0)
+	if game.effects.has("freeze") or game.lives != stock:
+		_fail("Freeze warning must finish before resuming enemy simulation.")
+		return
+	game.enemy_system.projectiles.clear()
+	game._resolve_mystery("spawn_enemies")
+	if game.enemy_system.pending_mystery.size() != 2:
+		_fail("Mystery must reserve two valid positions if capacity allows.")
+		return
+	for pending in game.enemy_system.pending_mystery:
+		if Vector2(pending.pos).distance_to(game.player_pos) < 3.0 or pending.kind != "puff":
+			_fail("Mystery spawn must use visible distant positions and level roster.")
+			return
+	game.enemy_system.tick_mystery(game.rows, 0.25)
+	if game.enemy_system.enemies.size() != 1:
+		_fail("Mystery enemies must warn before appearing.")
+		return
+	game.enemy_system.tick_mystery(game.rows, 0.25)
+	if game.enemy_system.enemies.size() != 3 or not game.enemy_system.pending_mystery.is_empty():
+		_fail("Mystery warning must resolve into enemies.")
+		return
+	game.enemy_system.cap = 4
+	game._resolve_mystery("spawn_enemies")
+	if game.enemy_system.pending_mystery.size() != 1 or game.enemy_system.available_slots() != 0:
+		_fail("One available slot must produce exactly one reserved mystery spawn.")
+		return
+	game._equip_weapon("eight")
+	game._resolve_mystery("lose_weapon")
+	if game.active_weapon != "basic":
+		_fail("Lose weapon must restore basic.")
+		return
+	game.remaining = 5.0
+	game._apply_pickup("barrier")
+	stock = game.lives
+	game._resolve_mystery("lose_time")
+	if game.remaining != 0.0 or game.lives != stock - 1 or game.phase != 4:
+		_fail("Negative time can cause timeout even with barrier.")
+		return
+	print("PASS: direct pickups, mystery eligibility/60-40, freeze, reversal, multiplicative speed and spawn reservations")
 	quit(0)
 
 

@@ -5,7 +5,9 @@ const GAP := 15.0
 const LIFETIME := 7.5
 const EFFECT_DURATION := 20.0
 const COLLECT_RADIUS := 0.45
-const ENABLE_MYSTERY := false # enable when all outcomes are implemented
+const POSITIVE_WEIGHTS := {"extra_time": 12, "random_weapon": 12, "speed": 10, "barrier": 8, "grip": 8, "freeze": 8, "life": 2}
+const NEGATIVE_WEIGHTS := {"lose_time": 12, "reduced": 10, "reverse": 8, "lose_weapon": 5, "spawn_enemies": 5}
+const MYSTERY_KINDS := ["extra_time", "random_weapon", "speed", "barrier", "grip", "freeze", "life", "lose_time", "reduced", "reverse", "lose_weapon", "spawn_enemies"]
 const DIRECT_KINDS := ["bronze", "silver", "gold", "triple", "four", "eight", "bouncing", "speed", "barrier", "grip", "life", "warp"]
 const WEIGHTS := {"bronze": 20, "silver": 4, "gold": 2, "triple": 10, "four": 8, "eight": 5, "bouncing": 8, "speed": 10, "barrier": 10, "grip": 5, "mystery": 16, "life": 1, "warp": 1}
 const TIME_BONUSES := {"bronze": 10, "silver": 20, "gold": 30}
@@ -53,15 +55,36 @@ func collect(pos: Vector2) -> String:
 
 static func eligible_weights(lives: int, max_lives: int) -> Dictionary:
 	var weights := WEIGHTS.duplicate()
-	if not ENABLE_MYSTERY:
-		weights.erase("mystery")
 	if lives >= max_lives:
 		weights.erase("life")
 	return weights
 
 
+static func mystery_weights(positive: bool, can_life: bool, can_freeze: bool, can_lose_weapon: bool, can_spawn: bool) -> Dictionary:
+	var weights := POSITIVE_WEIGHTS.duplicate() if positive else NEGATIVE_WEIGHTS.duplicate()
+	if positive:
+		if not can_life:
+			weights.erase("life")
+		if not can_freeze:
+			weights.erase("freeze")
+	else:
+		if not can_lose_weapon:
+			weights.erase("lose_weapon")
+		if not can_spawn:
+			weights.erase("spawn_enemies")
+	return weights
+
+
+func choose_mystery(can_life: bool, can_freeze: bool, can_lose_weapon: bool, can_spawn: bool) -> String:
+	# Category selection comes first, independent of eligibility.
+	return _weighted_kind(mystery_weights(rng.randf() < 0.6, can_life, can_freeze, can_lose_weapon, can_spawn))
+
+
 func choose_kind(lives: int, max_lives: int) -> String:
-	var weights := eligible_weights(lives, max_lives)
+	return _weighted_kind(eligible_weights(lives, max_lives))
+
+
+func _weighted_kind(weights: Dictionary) -> String:
 	var total := 0
 	for weight in weights.values():
 		total += int(weight)

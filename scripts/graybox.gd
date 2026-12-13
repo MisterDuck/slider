@@ -312,6 +312,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Explicit debug-only seam, never available on certified generated maps.
 	if ENABLE_DEBUG_WEAPON_KEYS and OS.is_debug_build() and phase == Phase.PLAYING and preset < 0 and event is InputEventKey and event.pressed:
 		var pickup_index := [KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10, KEY_F11, KEY_F12].find(event.physical_keycode)
+		if pickup_index >= 0 and event.shift_pressed:
+			# Test a specific eligible mystery outcome using its normal pipeline.
+			_resolve_mystery(Pickups.MYSTERY_KINDS[pickup_index])
+			_update_hud()
+			get_viewport().set_input_as_handled()
+			return
+		if event.physical_keycode == KEY_6:
+			pickups.place("mystery", player_pos)
+			_collect_pickup()
+			_update_hud()
+			get_viewport().set_input_as_handled()
+			return
 		if pickup_index >= 0:
 			# Debug grant exercises the same collection and effect pipeline.
 			pickups.place(Pickups.DIRECT_KINDS[pickup_index], player_pos)
@@ -561,6 +573,7 @@ func _physics_process(delta: float) -> void:
 		_lose_life(true)
 		_update_hud()
 		return
+	var frozen_at_start := effects.has("freeze")
 	_tick_effects(delta)
 	_tick_weapon(delta)
 	pickups.tick(rows, _enemy_view(), lives, MAX_LIVES, delta)
@@ -576,15 +589,20 @@ func _physics_process(delta: float) -> void:
 		return
 	shot_cooldown = maxf(0.0, shot_cooldown - delta)
 	_tick_projectile(delta)
-	# Existing enemy projectiles move before new volleys are emitted.
-	if enemy_system.tick_projectiles(rows, delta, player_pos, _enemy_view()):
-		_damage_player()
-		if phase != Phase.PLAYING:
-			_update_hud()
-			return
-	_tick_enemy(delta)
-	_tick_spawner(delta)
-	_check_contact()
+	# A freeze ending during this physics tick resumes enemies next tick.
+	if not frozen_at_start and not effects.has("freeze"):
+		# Existing enemy projectiles move before new volleys are emitted.
+		if enemy_system.tick_projectiles(rows, delta, player_pos, _enemy_view()):
+			_damage_player()
+			if phase != Phase.PLAYING:
+				_update_hud()
+				return
+		_tick_enemy(delta)
+		_tick_spawner(delta)
+		_check_contact()
+	else:
+		contact_latched = false
+		queue_redraw()
 	_update_hud()
 
 
@@ -595,7 +613,11 @@ func _direction() -> Vector2:
 		x = 0.0
 	if absf(y) < 0.35:
 		y = 0.0
-	return Vector2(x, y).normalized()
+	return _control_direction(Vector2(x, y))
+
+
+func _control_direction(raw: Vector2) -> Vector2:
+	return raw.normalized() * (-1.0 if effects.has("reverse") else 1.0)
 
 
 func _move(direction: Vector2, distance: float) -> void:
@@ -639,7 +661,7 @@ func _collect_pickup() -> void:
 
 
 func _movement_speed() -> float:
-	return SPEED * (1.5 if effects.has("speed") else 1.0)
+	return SPEED * (1.5 if effects.has("speed") else 1.0) * (0.75 if effects.has("reduced") else 1.0)
 
 
 func _tick_effects(delta: float) -> void:
@@ -671,6 +693,9 @@ func _apply_pickup(kind: String) -> void:
 			if lives < MAX_LIVES:
 				lives += 1
 				message = "+1 LIFE"
+		"mystery":
+			_resolve_mystery()
+			return
 		"warp":
 			warped = true
 			phase = Phase.WON
@@ -684,6 +709,81 @@ func _apply_pickup(kind: String) -> void:
 		pickup_notice = message
 		pickup_notice_left = 1.4
 	queue_redraw()
+
+
+func _resolve_mystery(forced: String = "") -> void:
+	if phase != Phase.PLAYING or preset >= 0:
+		return
+	var options := enemy_system.mystery_candidates(rows, _enemy_view(), player_pos)
+	var can_spawn := enemy_system.available_slots() > 0 and not options.is_empty() and not enemy_system.roster.is_empty()
+	var can_life := lives < MAX_LIVES
+	var can_freeze := not enemy_system.enemies.is_empty()
+	var can_lose_weapon := active_weapon != "basic"
+	var kind := forced
+	if kind.is_empty():
+		kind = pickups.choose_mystery(can_life, can_freeze, can_lose_weapon, can_spawn)
+	elif not Pickups.mystery_weights(true, can_life, can_freeze, can_lose_weapon, can_spawn).has(kind) and not Pickups.mystery_weights(false, can_life, can_freeze, can_lose_weapon, can_spawn).has(kind):
+		pickup_notice = "NOT ELIGIBLE"
+		pickup_notice_left = 1.4
+		queue_redraw()
+		return
+	var message := ""
+	match kind:
+		"extra_time":
+			# Uniform tier selection is an initial tuning choice.
+			_apply_pickup(["bronze", "silver", "gold"][pickups.rng.randi_range(0, 2)])
+		"random_weapon":
+			_apply_pickup(Weapons.KINDS[pickups.rng.randi_range(1, 4)])
+		"speed", "barrier", "grip", "life":
+			_apply_pickup(kind)
+		"freeze":
+			effects["freeze"] = 11.0
+			contact_latched = false
+			message = "ENEMIES FROZEN"
+		"lose_time":
+			remaining = maxf(0.0, remaining - 10.0)
+			message = "-10 SEC"
+			if remaining <= 0.0:
+				_lose_life(true)
+		"reduced":
+			effects["reduced"] = 10.0
+			message = "SLOWED!"
+		"reverse":
+			effects["reverse"] = 5.0
+			message = "REVERSED!"
+		"lose_weapon":
+			_equip_weapon("basic")
+			message = "WEAPON LOST"
+		"spawn_enemies":
+			var count := enemy_system.queue_mystery(options)
+			message = "+%d ENEMIES" % count
+	if not message.is_empty():
+		pickup_notice = message
+		pickup_notice_left = 1.4
+	_play_mystery_cue(Pickups.POSITIVE_WEIGHTS.has(kind))
+	queue_redraw()
+
+
+# A short original procedural cue; final audio assets/mix are deferred.
+func _play_mystery_cue(positive: bool) -> void:
+	var sample_rate := 22050
+	var length := 2646
+	var bytes := PackedByteArray()
+	bytes.resize(length * 2)
+	for i in range(length):
+		var t := float(i) / sample_rate
+		var frequency := (440.0 if t < 0.06 else 660.0) if positive else (330.0 if t < 0.06 else 196.0)
+		var envelope := minf(1.0, t / 0.005) * maxf(0.0, 1.0 - t / 0.12)
+		bytes.encode_s16(i * 2, roundi(sin(TAU * frequency * t) * envelope * 4500.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = sample_rate
+	stream.data = bytes
+	var sound := AudioStreamPlayer.new()
+	sound.stream = stream
+	add_child(sound)
+	sound.finished.connect(sound.queue_free)
+	sound.play()
 
 
 func _damage_player() -> void:
@@ -777,15 +877,16 @@ func _enemy_view() -> Rect2:
 
 
 func _tick_enemy(delta: float) -> void:
-	if phase != Phase.PLAYING:
+	if phase != Phase.PLAYING or effects.has("freeze"):
 		return
 	enemy_system.tick_enemies(rows, delta, player_pos, _enemy_view())
 	queue_redraw()
 
 
 func _tick_spawner(delta: float) -> void:
-	if phase != Phase.PLAYING:
+	if phase != Phase.PLAYING or effects.has("freeze"):
 		return
+	enemy_system.tick_mystery(rows, delta)
 	enemy_system.tick_portals(rows, delta)
 	queue_redraw()
 
@@ -801,7 +902,7 @@ func _lose_life(timed_out: bool = false) -> void:
 
 
 func _check_contact() -> void:
-	if phase != Phase.PLAYING:
+	if phase != Phase.PLAYING or effects.has("freeze"):
 		return
 	var touching := enemy_system.touches(player_pos)
 	if not touching:
@@ -948,6 +1049,12 @@ func _draw() -> void:
 		var notice_pos := VIEW_ORIGIN + player_pos * CELL - Vector2(camera_x, 0) + Vector2(-32, -34)
 		notice_pos = notice_pos.clamp(viewport.position + Vector2(4, 18), viewport.end - Vector2(170, 4))
 		draw_string(ThemeDB.fallback_font, notice_pos, pickup_notice, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#fff2ad"))
+	for pending in enemy_system.pending_mystery:
+		var warning_center := VIEW_ORIGIN + Vector2(pending.pos) * CELL - Vector2(camera_x, 0)
+		if viewport.has_point(warning_center):
+			var pulse := 0.5 + 0.5 * absf(sin(float(pending.left) * TAU * 4.0))
+			draw_circle(warning_center, 15.0 + pulse * 5.0, Color(0.45, 0.18, 0.65, 0.4 + pulse * 0.4))
+			draw_arc(warning_center, 21.0, 0.0, TAU, 20, Color("#dfb1ff"), 2.0)
 	for enemy in enemy_system.enemies:
 		var foe_center := VIEW_ORIGIN + Vector2(enemy.pos) * CELL - Vector2(camera_x, 0)
 		if viewport.has_point(foe_center):
@@ -979,6 +1086,11 @@ func _draw() -> void:
 					draw_circle(foe_center, CELL * 0.25, Color("#382b50"))
 			draw_circle(foe_center + Vector2(-5, -2), 2.5, Color("#ffeca8"))
 			draw_circle(foe_center + Vector2(5, -2), 2.5, Color("#ffeca8"))
+			if effects.has("freeze"):
+				var frost := Color("#a4e9ff")
+				if float(effects.freeze) <= 1.0 and int(ceil(float(effects.freeze) * 12.0)) % 2 == 0:
+					frost = Color("#ffffff")
+				draw_arc(foe_center, 21.0, 0.0, TAU, 24, frost, 3.0)
 	for shot in enemy_system.projectiles:
 		var hostile := VIEW_ORIGIN + Vector2(shot.pos) * CELL - Vector2(camera_x, 0)
 		if viewport.has_point(hostile):
@@ -1032,7 +1144,7 @@ func _draw_split_hud() -> void:
 
 func _draw_effect_icons() -> void:
 	var index := 0
-	for kind in ["speed", "barrier", "grip"]:
+	for kind in ["speed", "barrier", "grip", "freeze", "reduced", "reverse"]:
 		if not effects.has(kind):
 			continue
 		var center := Vector2(540 + index * 30, 880)

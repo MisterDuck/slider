@@ -27,6 +27,8 @@ const DIRECTIONS := [Vector2.RIGHT, Vector2(1, 1), Vector2.DOWN, Vector2(-1, 1),
 
 var enemies: Array[Dictionary] = []
 var portals: Array[Dictionary] = []
+var pending_mystery: Array[Dictionary] = []
+var roster: Array[String] = []
 var projectiles: Array[Dictionary] = []
 var charge_contact := false
 var cap := DEFAULT_CAP
@@ -43,6 +45,8 @@ func _init() -> void:
 func clear() -> void:
 	enemies.clear()
 	portals.clear()
+	pending_mystery.clear()
+	roster.clear()
 	projectiles.clear()
 	charge_contact = false
 	navigation_rows.clear()
@@ -53,7 +57,10 @@ func reset(rows: Array[String], definitions: Array, portal_defs: Array, enemy_ca
 	clear()
 	cap = maxi(0, enemy_cap)
 	for definition in definitions:
-		spawn_enemy(rows, definition)
+		if spawn_enemy(rows, definition):
+			var kind: String = definition.get("kind", "puff")
+			if kind not in roster:
+				roster.append(kind)
 	for definition in portal_defs:
 		var cell: Vector2i = definition.cell
 		var pos := Vector2(cell) + Vector2(0.5, 0.5)
@@ -66,6 +73,8 @@ func reset(rows: Array[String], definitions: Array, portal_defs: Array, enemy_ca
 			var weight := float(configured[kind])
 			if kind in KINDS and is_finite(weight) and weight > 0.0:
 				pool[kind] = weight
+				if str(kind) not in roster:
+					roster.append(str(kind))
 		if not pool.is_empty():
 			portals.append({"cell": cell, "interval": interval, "remaining": interval, "warning": false, "pool": pool})
 
@@ -420,8 +429,50 @@ func _tick_puff(rows: Array[String], enemy: Dictionary, delta: float, speed: flo
 		left -= dt
 
 
+func available_slots() -> int:
+	return maxi(0, cap - enemies.size() - _reserved_slots())
+
+
+func mystery_candidates(rows: Array[String], view: Rect2, player_pos: Vector2) -> Array[Vector2]:
+	var result: Array[Vector2] = []
+	for y in range(maxi(0, floori(view.position.y)), mini(rows.size(), ceili(view.end.y))):
+		for x in range(maxi(0, floori(view.position.x)), mini(rows[y].length(), ceili(view.end.x))):
+			var pos := Vector2(x + 0.5, y + 0.5)
+			if rows[y][x] != "." or not view.has_point(pos) or pos.distance_to(player_pos) < 3.0 or not Rules.can_occupy(rows, pos):
+				continue
+			var occupied := false
+			for pending in pending_mystery:
+				if pos.distance_to(pending.pos) < 0.01:
+					occupied = true
+					break
+			if not occupied:
+				result.append(pos)
+	return result
+
+
+func queue_mystery(options: Array[Vector2]) -> int:
+	var choices := options.duplicate()
+	var count := mini(2, mini(available_slots(), choices.size()))
+	if roster.is_empty():
+		return 0
+	for i in range(count):
+		var index := rng.randi_range(0, choices.size() - 1)
+		var pos: Vector2 = choices.pop_at(index)
+		pending_mystery.append({"kind": roster[rng.randi_range(0, roster.size() - 1)], "pos": pos, "left": WARNING_SECONDS})
+	return count
+
+
+func tick_mystery(rows: Array[String], delta: float) -> void:
+	for i in range(pending_mystery.size() - 1, -1, -1):
+		var pending: Dictionary = pending_mystery[i]
+		pending.left = maxf(0.0, float(pending.left) - delta)
+		if float(pending.left) <= 0.000001:
+			pending_mystery.remove_at(i)
+			spawn_enemy(rows, pending)
+
+
 func _reserved_slots() -> int:
-	var count := 0
+	var count := pending_mystery.size()
 	for portal in portals:
 		if portal.warning:
 			count += 1
