@@ -55,6 +55,20 @@ func _run() -> void:
 	if completed.get_data() != completed_reference.get_data():
 		_fail("Victory scenery transition must rebuild the full texture.")
 		return
+	# World-aligned edge variation must continue across tile seams and remain bounded.
+	for side in range(4):
+		var prev_cell := Vector2i(2, 3)
+		var next_cell := prev_cell + (Vector2i.DOWN if side < 2 else Vector2i.RIGHT)
+		var end_pixel := Vector2i(16, 31) if side < 2 else Vector2i(31, 16)
+		var start_pixel := Vector2i(16, 0) if side < 2 else Vector2i(0, 16)
+		if absf(Art.edge_wave(prev_cell, end_pixel, side) - Art.edge_wave(next_cell, start_pixel, side)) > 0.20:
+			_fail("Organic edge wave must not jump at a tile seam.")
+			return
+	var outside: Array[int] = [-2, -1, -1, -1]
+	for y in range(32):
+		if Art.outer_alpha(outside, Vector2i(8, y), cell) != 1.0:
+			_fail("Perimeter fade must remain within eight native pixels.")
+			return
 	print("PASS: integrated scenery atlas, floor matching, shadow core and true outer edge")
 	quit(0)
 

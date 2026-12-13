@@ -7,7 +7,8 @@ const ATLAS: Texture2D = preload("res://art/jungle/integrated/foliage.png")
 const DIRS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 var atlas_image: Image
 var cache: Dictionary = {}
-const SIDE_BLEND_PIXELS := 9 # substrate weights are zero at distance >= 9
+const SIDE_BLEND_PIXELS := 9 # maximum substrate blend extent; partial updates depend on this
+const USE_ORGANIC_SCENERY_EDGES := true # false restores the previous straight falloff
 
 
 static func art_origin(rows: Array[String], cell: Vector2i) -> Vector2i:
@@ -43,16 +44,30 @@ static func side_distances(pixel: Vector2i) -> Array[float]:
 	return [pixel.x + 0.5, 31.5 - pixel.x, pixel.y + 0.5, 31.5 - pixel.y]
 
 
-static func outer_alpha(states: Array[int], pixel: Vector2i) -> float:
+# World-coordinate waves continue across adjacent cells, never restart at a tile edge.
+static func edge_wave(cell: Vector2i, pixel: Vector2i, side: int) -> float:
+	var along := float(cell.y * 32 + pixel.y) if side < 2 else float(cell.x * 32 + pixel.x)
+	var phase := 0.9 if side < 2 else 2.1
+	return sin(along * 0.12 + phase) * 0.65 + sin(along * 0.31 + phase * 2.0) * 0.35
+
+
+static func outer_alpha(states: Array[int], pixel: Vector2i, cell: Vector2i = Vector2i.ZERO) -> float:
 	var distances := side_distances(pixel)
 	var alpha := 1.0
 	for i in range(4):
 		if states[i] == -2:
-			alpha = minf(alpha, smoothstep(0.0, 6.0, distances[i]))
+			if USE_ORGANIC_SCENERY_EDGES:
+				var wave := edge_wave(cell, pixel, i)
+				# A soft, uneven silhouette; retain a transparent outermost edge.
+				var start := 0.8 + 0.7 * wave
+				var finish := 6.0 + 2.0 * wave
+				alpha = minf(alpha, smoothstep(start, finish, distances[i]))
+			else:
+				alpha = minf(alpha, smoothstep(0.0, 6.0, distances[i]))
 	return alpha
 
 
-static func substrate(gray: Color, live: Color, states: Array[int], pixel: Vector2i, scenery: float) -> Color:
+static func substrate(gray: Color, live: Color, states: Array[int], pixel: Vector2i, scenery: float, cell: Vector2i = Vector2i.ZERO) -> Color:
 	var distances := side_distances(pixel)
 	var body := live * Color(0.52, 0.65, 0.55)
 	body = body.lerp(live * Color(0.65, 0.79, 0.67), scenery)
@@ -61,13 +76,18 @@ static func substrate(gray: Color, live: Color, states: Array[int], pixel: Vecto
 	var strength := 0.0
 	for i in range(4):
 		if states[i] >= 0:
-			var weight := 1.0 - smoothstep(0.0, 9.0, distances[i])
+			var extent := 9.0
+			if USE_ORGANIC_SCENERY_EDGES:
+				# Vary the shaded footprint along a continuous world-space curve.
+				# Never exceed 9px: the incremental compositor remains exact.
+				extent = 7.5 + 1.5 * edge_wave(cell, pixel, i)
+			var weight := 1.0 - smoothstep(0.0, extent, distances[i])
 			weighted += gray.lerp(live, float(states[i]) / 4.0) * weight
 			total += weight
 			strength = maxf(strength, weight)
 	if total > 0.0:
 		body = body.lerp(weighted / total, strength * 0.94)
-	body.a = outer_alpha(states, pixel)
+	body.a = outer_alpha(states, pixel, cell)
 	return body
 
 
@@ -111,11 +131,11 @@ func texture_for(organic: Organic, rows: Array[String], fades: Dictionary, cell:
 				if not affected:
 					continue
 			var pixel := Vector2i(x, y)
-			var color := substrate(gray.get_pixel(x, y), live.get_pixel(x, y), sides, pixel, scenery)
+			var color := substrate(gray.get_pixel(x, y), live.get_pixel(x, y), sides, pixel, scenery, cell)
 			var a := atlas_image.get_pixel(origin.x + x, origin.y + y)
 			var b := atlas_image.get_pixel(origin.x + x, origin.y + y + 32)
 			var plant := a.lerp(b, scenery)
-			plant.a *= outer_alpha(sides, pixel)
+			plant.a *= outer_alpha(sides, pixel, cell)
 			img.set_pixel(x, y, color.blend(plant))
 	var tex := ImageTexture.create_from_image(img)
 	cache[cell] = {"key": key, "texture": tex, "image": img}

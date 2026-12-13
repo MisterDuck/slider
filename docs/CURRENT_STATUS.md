@@ -1,0 +1,35 @@
+# Slider — current project handoff
+
+Last updated: 2026-12-13. This file is the concise resume point for a new chat or coding agent. The authoritative rules are [GAME_SPEC.md](GAME_SPEC.md); roadmap and historical implementation evidence are in [IMPLEMENTATION.md](IMPLEMENTATION.md). Update this handoff on each subsequent implementation commit.
+
+## Current focus
+Jungle theme polish and smooth horizontal scrolling in the Godot prototype. User wants organic ground, blockers and perimeter, not a collection of isolated squares. Visual approval is still pending. Preserve gameplay, collision, map geometry and movement speed during art work.
+
+## Decisions to retain
+- Unrestored required ground is grey; restored ground reveals different natural material textures, not a simple hue shift. Keep the same underlying material identity.
+- Use broad blended patches of moss/stone, grass, roots/leaf litter and flowers; no exposed brown dirt in the jungle and no decorative white dot in the lower right.
+- Restored tiles have irregular edges that close as neighbors fill. Fully restored neighborhoods must have no grey seams.
+- Decorations can cross tile edges, but never obscure routes or collision cues. Blockers and perimeter should look part of the same jungle while clearly distinguishable from playable ground.
+- Borders should connect naturally, including true world corners. Viewport clipping is distinct from map geometry. Scenery starts muted and becomes fully colored on victory.
+- Native 32px art displayed at 64px, nearest-neighbor filtering, 12x12 viewport. No gameplay changes for theme polish.
+
+## Committed implementation
+- Organic floor renderer: continuous world-space materials, neighbor-aware masks, cached per-cell base and edge textures.
+- Jungle V6: revised floor/edge palette and dedicated corner sprites. Integrated scenery uses the same ground beneath existing foliage, stones, roots and borders, with dark cores and blended neighboring floor edges.
+- Performance phase 1 (0baf0ee): prewarm initial viewport plus one column, generate remaining columns on a soft 2.5ms per-frame budget, skip offscreen columns during drawing. User observed stutter moving right into unseen tiles before this change; outcome unmeasured.
+- Performance phase 2 (55c21f2): skip opaque center of floor masks; retain CPU grayscale source images to avoid GPU readback; recompose only changed wall-edge strips when adjacent fade steps change. Added pixel-regression tests. No measured FPS claim.
+- Latest scenery pass: continuous world-coordinate irregular contact-shadow falloff and soft outer perimeter edges. Existing foliage art, corner sources and collision unchanged. Reversible using USE_ORGANIC_SCENERY_EDGES in art/jungle/integrated/scenery_renderer.gd.
+
+## Verification / next action
+Godot executable and local working tree were unavailable to the chat agent. Changes are committed to main, not locally runtime-tested. Pull, import, run the existing smoke scripts, and review actual gameplay before further art changes. In particular:
+1. Move continuously right across a previously unseen area, then revisit it; compare FPS/frame times, including when several tiles restore and at victory. Check other directions and campaign/generated maps. Warmup budget is soft, not a guaranteed cap.
+2. Review interior blockers, both ends of the world, corners and borders, grey/partially restored/fully restored transitions. Verify no obscured walkable space, clipping at actual corners, or visual seams.
+3. Run all existing gameplay and jungle tests; especially jungle_organic_floor_smoke.gd and jungle_integrated_smoke.gd. These contain new pixel-reference and edge-continuity assertions, but have not been executed.
+4. If performance remains poor, profile _base_for, _masked_for, texture_for, texture uploads and victory fades before additional changes. If art still needs work, prioritize foliage silhouette/obstacle clarity and perimeter joins, then material variety. Only move on to new biomes after user review.
+
+Local pull command (PowerShell):
+```powershell
+docker exec -it -w /workspace/slider-pc OpenCode git pull --ff-only origin main
+```
+
+Use `godot --headless --path . --script res://tests/jungle_integrated_smoke.gd` (and other smoke scripts) from the actual Godot project after import. See roadmap for gameplay tests. Do not claim runtime tests or visual approval until verified.

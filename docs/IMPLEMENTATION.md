@@ -198,3 +198,8 @@ Run phase 0, report baseline results, then perform Phase 1 in small commits. In 
 ### Jungle rendering performance follow-up
 
 After the user reported scrolling hitches, initial viewport texture warming, time-budgeted upcoming-column warming, and visible-column culling were added. The subsequent restoration optimization skips the opaque center of floor masks, retains CPU grayscale source images to avoid GPU readback, and recomposes only changed nine-pixel wall-edge strips when neighboring fade steps change. Full scenery fade or art-origin changes still rebuild the entire wall. Added pixel-reference regression checks for masks and incremental wall composition. Source reviewed; Godot runtime, smoke scripts and measured frame times remain unverified (engine unavailable in this environment).
+
+
+### Integrated scenery edge follow-up
+
+User requested continued blocker and perimeter refinement plus persistent repository handoff. Added world-coordinate irregular contact-shadow falloff and soft true outer-edge silhouette; kept foliage atlas, corner sources and gameplay unchanged. Side effects remain bounded to nine native pixels, preserving the incremental compositor. Added seam and extent assertions to the integrated smoke test. Godot import, tests, screenshots and frame timing still pending. See [CURRENT_STATUS.md](CURRENT_STATUS.md) for active handoff.
