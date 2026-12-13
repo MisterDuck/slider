@@ -58,6 +58,10 @@ godot --headless --path . --script res://tests/generator_smoke.gd
 
 The old tests explicitly check score, fixed clocks, old spawner cadence, fixed map height and timeout Phase.LOST; baseline tests are not assertions of final design. Replace obsolete expectations in the phase that changes them, without deleting valid regression coverage. Existing test coverage includes overlap/fades/collision, normalized diagonals, pause, completion, camera bounds, campaign retry/game over, code validation, projectile speed/cooldown/viewport, 96 deterministic generated maps and seed entry. These are test scripts observed in the repo; not tests run by this audit.
 
+## Artwork progress — jungle batch 1
+
+Native draft terrain atlas and reversible visual-only renderer are committed: [art/jungle/README.md](../art/jungle/README.md). Eight paired floor variants, eight paired wall variants and eight transparent decorations. PNG/source pixel equality checked for all 10,240 pixels; no local Godot run. Floor/wall preview enabled in graybox; remaining sprites and user visual approval pending. Decoration placement and game rules unchanged.
+
 ## Parallel visual priority — replace the chameleon (before production art)
 
 User review of the running screenshot: current chameleon does not look good. Do not treat the existing atlas as approved. Source audit: AnimatedSprite2D points to the expected resource, 16×16 atlas rectangles, nearest filtering, centered at player world position with camera offset, 2× = 32px on 44px tiles, facing-angle mapping to named animations. No obvious wrong atlas region, filtering or scaling in committed integration. Local screenshot may differ if uncommitted code exists; confirm import/render in engine. The primary suspected issue is the original low-resolution draft silhouette and proportions rather than Sol's integration. Placeholder environment is also not final art.
