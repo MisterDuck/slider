@@ -1,0 +1,56 @@
+# Theme and art production plan
+
+## 1. Creative brief
+Working concept: a magical chameleon is restoring color to a world that has been drained of it. Every eligible square becomes painted as the chameleon moves. Completion means no unpainted squares remain; the timer is the arcade challenge. A story villain or explanation for the timer is intentionally not locked. Game name and mascot name are TBD.
+
+### Confirmed by discussion
+- Retro arcade / Game Gear-inspired 8-bit look, not modern detailed pixel art or smooth/vector character rendering.
+- Top-down camera; compact sprite, short body, curled tail.
+- Body remains green even when the painted surface or power-up color changes.
+- Colorful paint-splash crest instead of feather-like hair; hard stepped pixels, not gloss.
+- Eyes and legs are still open to iteration: favor smaller reptilian eyes and tucked feet, not tall limbs or large cartoon eyes.
+- Original identity and assets; do not use Slider's actual art.
+
+### Initial proposal, subject to review
+Use native 16×16 tiles and sprite cells; one-pixel dark outline, flat palette, no gradients/AA, modest two-green shading. Sprite art should fit a tile; its visual footprint is not the collision box. Use 8 directions and a two-frame walk cycle plus idle; use a fixed palette of lime/dark green, dark ink, cream, pink, yellow, blue, purple. Add one or two orange accents only when useful. Preserve silhouette and readability on all backgrounds. The attached pixel matrices are a draft, not the final eye/leg design.
+
+## 2. Mechanics translated into art
+| Existing mechanic | Theme interpretation | Visual design |
+|---|---|---|
+| Unvisited floor | Color drained | Desaturated gray-violet tile, sparse cracks/dots |
+| Painted floor | Color restored | Green grass tile with sprouts/flower; clear pattern change as well as hue |
+| Wall | Impassable stone | Dark outlined raised block |
+| Basic projectile | Paint pellet | Bright pink compact blob |
+| Patrol enemy | Ink blot | Purple blob with dark outline, contrasting eyes |
+| Score pickup | Pigment crystal | Golden diamond |
+| Time limit | Race to restore | HUD countdown; low-time cue later |
+| Level complete | Color restored | Brief celebratory pixel splash later |
+| Possible future enemy | Eraser | Removes paint only if gameplay and solvability rules explicitly allow it |
+| Possible future hazard | Slippery wet paint / ice | Distinct icon and texture; behavior TBD |
+
+Painting is a visual response to the existing overlap rule, not a new paint trail mechanic. Paint splash is transient FX, not authoritative state. Do not add recoloring enemies or hazards to generated levels until the verifier supports them.
+
+## 3. World concepts (proposed)
+| World | Unpainted | Painted | Obstacles / decoration |
+|---|---|---|---|
+| Forest (first slice) | Ash-gray soil/stone | Green grass, flowers | Stone blocks, roots, shrubs |
+| Candy | Pale cookie | Pink frosting | Candy blocks |
+| Ice | Dull blue rock | Cyan crystalline pattern | Snowbanks, ice blocks |
+| Volcano | Gray basalt | Orange glowing stone | Lava gaps, obsidian |
+| Haunted | Dusty slate | Gold/lavender enchanted stone | Tombstones, iron gates |
+| Cyber | Dead panels | Cyan lit circuits | Server blocks |
+Each world can share the same gameplay IDs and have a separate tileset. Start with forest; other worlds are ideas, not committed content. Keep seeded layout and gameplay independent of skins.
+
+## 4. Asset milestones
+1. **Now / draft pack**: actual 16×16 PNG atlas for 8 directions × idle/walk A/walk B; forest tile atlas; one ink enemy, crystal, pellet; paint splash effect; editable pixel source; visual mockup; import instructions.
+2. **Mascot approval**: compare alternate eye shapes and leg silhouettes at native scale on gray, grass, pink and cyan backgrounds; tune crest size; ensure true north shows the back of the character and direction changes read immediately. Approve one version before polishing frames.
+3. **Forest vertical slice**: integrate textures into a separate visual renderer; preserve collision, scoring, camera and generator. Replace basic shapes, add optional splash on newly painted cells. Check animation cadence while moving and stopped, clipping at scroll edges, tile alignment, UI readability.
+4. **Polish**: additional tile variants, enemy animation, projectile hit, pickup sparkle, victory/hit states, pixel-font HUD, sound effects; test accessibility (shape/pattern vs color, reduced motion).
+5. **Additional worlds**: build one tileset at a time, reuse mascot and game mechanics, preview each against the same layout. Maintain asset inventory and rights/provenance.
+
+## 5. Acceptance criteria for integration
+- All runtime atlas cells are exactly 16×16 RGBA and transparent where appropriate, integer aligned with no bleed.
+- Use nearest filtering, no mipmaps, no lossy compression. Test current 44 px graybox cell rendering and an optional 3× integer 48 px logical cell in a separate visual pass; don't silently change current camera geometry.
+- Player visual center matches existing player_pos. Preserve 0.68-cell logical footprint and 60% overlap rule; no sprite-based collisions. Generated maps use the same logic as before.
+- Existing graybox, campaign and generator smoke tests continue to pass after future integration.
+- Visually inspect every direction and walk pose, and test native and enlarged sprite at gameplay speed. Do not present v0.1 as production-approved.
