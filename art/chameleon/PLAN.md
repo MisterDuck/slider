@@ -4,6 +4,7 @@
 **Approved core theme:** a mysterious force has stolen the world's colors. A magical green chameleon restores them, one tile at a time. Enemies try to stop him, not undo his work. Every eligible square becomes painted as the chameleon moves. Normal completion means no unpainted squares remain; the approved warp door is a separate stage-skip route whose scoring and presentation remain open. The timer is the arcade challenge. A story villain or explanation for the timer is intentionally not locked. Game name and mascot name are TBD.
 
 ### Confirmed by discussion
+- **Special terrain and obstacles (decision 19): eight approved types.** Slippery terrain, teleportation tiles, breakable walls, traps, slow terrain, moving platforms, conveyor tiles and exploding floor tiles (user addition). Standalone directional-only tiles and switches/gates are not selected for the current design; conveyors are a distinct selected mechanic. These are approved for eventual design, not a commitment to implement all in the first slice. Exact rules, paint eligibility, timing, art and world availability are open. Exploding floor tiles are distinct from breakable walls; whether they temporarily blast, disappear or otherwise change traversal is not yet decided. Do not implement a destructive-floor mechanic until it is reconciled with permanent restoration, required-tile accounting and level solvability. No mechanic may unpaint a restored tile.
 - **Enemy spawning (decision 18): preplaced enemies plus shadow portals.** Some shadow creatures are already present when a level starts; others periodically emerge from small, recognizable dark magical portals. Keep portal identity consistent across worlds and visually distinct from the beneficial warp door. Spawn cadence, population limits, portal placement, collision/paintability, supported enemy types and spawn telegraphing remain open for later decisions and playtesting. Enemies and portals never undo tile restoration. Retain the certified generated-mode restrictions until new spawning rules can be verified.
 - **Non-weapon pickup appearance (decision 17): mixed objects.** Use recognizable physical objects for concrete utility effects, magical orbs for abstract effects where appropriate, and a visible portal/door for warping. Weapon pickups remain consistently round colored orbs with ability symbols (decisions 13–14). Proposed utility art: hourglass for extra time, wing or feather for speed boost, shield for protective barrier, shoes for grip, heart for extra life, magical portal for warp, and a question-mark orb for mystery. Distinguish the mystery orb and any other abstract utility orb from weapon orbs by shape/details or a clearly different symbol; final silhouettes, colors and animation are pending sprite review. Use simple chunky 8-bit artwork readable at native gameplay scale.
 - **Non-weapon power-ups (decision 16): seven approved types.** Extra time, Speed boost, Protective barrier, Grip shoes, Extra life, Warp door and Mystery orb. These are approved for the overall game design, not necessarily all for the first playable slice. Their individual timing, stacking, exact effects, visual designs and availability remain subject to subsequent decisions. No power-up may remove restored color; a warp is an explicit alternate stage-clear route, not an unpainting mechanic. Generated-mode additions require appropriate verification.
@@ -46,7 +47,7 @@ Use native 16×16 tiles and sprite cells; one-pixel dark outline, flat palette, 
 | Level complete | Color restored | Completion presentation TBD; no tile-restoration splash |
 | Enemy spawn point | Shadow portal | Small dark magical opening, clearly distinct from warp door; final art and rules TBD |
 | Possible future enemies | Varied shadow creatures | Distinct silhouettes and behavior; pursue, patrol or obstruct without removing painted tiles |
-| Possible future hazard | Slippery wet paint / ice | Distinct icon and texture; behavior TBD |
+| Special terrain / obstacles | Eight approved types (decision 19) | Biome-specific artwork with consistent, readable hazard cues; individual rules and sprites pending |
 
 Painting is a visual response to the existing overlap rule, not a new paint trail mechanic. The gradual palette fade is visual only, not authoritative state. Initial fade duration to playtest: 0.4 seconds (proposed, not approved); use nearest-neighbor filtering and preserve the pixel grid. Pause freezes ongoing fades; restart clears them; on victory allow any remaining visual fades to finish without delaying the logical win. Recoloring or unpainting tiles is explicitly excluded from all modes. Generated levels remain on their certified ruleset until any new hazards or enemies can be verified.
 
@@ -56,12 +57,26 @@ Painting is a visual response to the existing overlap rule, not a new paint trai
 | Extra time | Adds seconds to the level countdown | Amount, cap, icon |
 | Speed boost | Temporarily increases movement speed | Multiplier, duration, stacking |
 | Protective barrier | Temporarily protects against enemies | Hit limit versus timed immunity, duration |
-| Grip shoes | Negates slippery and directional tile effects | Exact special-tile interactions and duration |
+| Grip shoes | Negates slippery terrain effects; interaction with conveyors and other movement modifiers TBD | Standalone directional-only tiles are not selected in decision 19; exact interactions and duration remain open |
 | Extra life | Grants an additional life | Lives/continues system, limits |
 | Warp door | Skips to the next level | Eligibility, scoring, transition, final-stage handling |
 | Mystery orb | Random positive or negative effect | Allowed effects, odds, duration, feedback |
 
 The mystery orb cannot remove restored tiles, and its effects must respect existing gameplay constraints. No score-only collectibles. Mixed-object pickup appearance is approved (decision 17); individual sprite designs, rules for simultaneous effects and stage availability are pending. Warp doors should not imply the skipped level was fully restored; normal victory still requires all eligible tiles restored. Treat this as an art/design roster, not a change to the current Godot implementation.
+
+### Approved special terrain roster (decision 19)
+| Type | Intended broad behavior | Unresolved details |
+|---|---|---|
+| Slippery terrain | Slides player across surface | Momentum, stopping and grip shoes |
+| Teleportation tiles | Transport within the same level | Destination pairing, cooldown, painting on entry/exit |
+| Breakable walls | Certain weapons can destroy obstacles | Eligible weapons, revealed floor and objective accounting |
+| Traps | Periodically activate and damage player | Timing, warning and recovery |
+| Slow terrain | Reduces movement speed | Multiplier, grip interaction |
+| Moving platforms | Carry player across otherwise inaccessible areas | Boarding, route, timing and paint eligibility |
+| Conveyor tiles | Automatically move player in a direction | Control override, speed, exit rules and grip interaction |
+| Exploding floor tiles | Floor tile that blows up | Trigger, warning, damage, temporary/permanent destruction, objective accounting and safe routes; next decision |
+
+Use consistent mechanic cues across biome-specific visuals. All dynamic mechanics require handcrafted level validation and timed playtests; keep them out of certified generated mode until supported by its verifier. No restored color may be removed. Keep any newly exposed or destroyed floor rules compatible with a non-increasing remaining-tile count and an achievable completion route, or revisit the proposed rule before implementation.
 
 ### Enemy family concepts (proposed, not approved individually)
 | Candidate | Silhouette | Potential behavior |
