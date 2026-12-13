@@ -96,13 +96,22 @@ for(let c=0;c<5;c++)for(let phase=0;phase<2;phase++){
  }
  copy(gray,materials,c*96,phase*96);copy(tile,materials,c*96,phase*96+192);
 }
+// Flat, readable floral clusters and rounded mineral marks. Each motif
+// is contained in the central 16px crop used by the runtime stamp.
+function flatBloom(a,x,y,petal,light,center,r=2){
+ for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){
+  if((Math.abs(i)<=1&&Math.abs(j)<=r)||(Math.abs(j)<=1&&Math.abs(i)<=r))put(a,x+i,y+j,petal);
+ }
+ put(a,x-1,y-r,light);put(a,x-r,y-1,light);put(a,x,y,center);
+}
 const decor=raster(448,64);
 for(let i=0;i<14;i++){
  let a=raster(32,32);
  if(i<3){ // Flat bloom motifs only: no shadows, raised silhouettes or large leaves.
    let cs=i===0?[29,30,31,36]:i===1?[34,35,36,37]:[38,39,40,36];
-   for(let [x,y] of [[13,13],[18,18],[12,20]]){for(let [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]])put(a,x+dx,y+dy,cs[1]);put(a,x,y,cs[3]);put(a,x-1,y-1,cs[2]);}
- }else if(i===3){for(let [x,y] of [[11,12],[19,18],[13,21]]){line(a,x-1,y+1,x+2,y-1,61);put(a,x,y,70);}}
+   const clusters=[[[12,12],[19,15],[14,21]],[[12,17],[19,11],[20,21]],[[13,11],[11,19],[20,17]]];
+   for(let [x,y] of clusters[i])flatBloom(a,x,y,cs[1],cs[2],cs[3]);
+ }else if(i===3){for(let [x,y] of [[12,12],[19,17],[13,21]]){poly(a,[[x-3,y+1],[x-1,y-2],[x+3,y-2],[x+1,y+1]],75);line(a,x-2,y,x+2,y-1,77);}}
  else if(i===4){rock(a,16,17,29,24);}
  else if(i===5){rock(a,11,19,19,18);rock(a,22,12,16,20);}
  else if(i===6){vine(a,[[4,2],[11,8],[7,16],[18,21],[16,30]]);leaf(a,8,13,-.7,12,8,1,0);leaf(a,18,21,-2.8,10,6,0,1);}
@@ -110,19 +119,17 @@ for(let i=0;i<14;i++){
  else if(i<=10){
    // Flush rounded gravel: small, low contrast, no black rim, cast shadow,
    // bevel, highlight or perspective. Remain clearly part of the floor.
-   const patterns=[[[12,12,1.7],[18,18,2.0],[12,20,1.4]],[[13,16,2.5],[19,13,1.4],[19,21,1.5]],[[11,17,1.5],[15,12,1.6],[20,18,2.1]]];
-   for(const [x,y,r] of patterns[i-8])ellipse(a,x,y,r,r*.88,i===9?63:62);
+   const patterns=[[[12,12,2.7],[19,18,3.0],[12,21,1.6]],[[13,16,3.5],[20,12,2.0],[20,21,1.6]],[[11.5,18,2.1],[15,11.5,2.4],[20,19,3.1]]];
+   // Warm gray/tan mineral colors distinguish these from grass. Solid
+   // fills deliberately omit a dark rim or directional highlight.
+   for(const [x,y,r] of patterns[i-8])ellipse(a,x,y,r,r*.9,i===9?87:88);
  }else if(i===11||i===12){
    // Small flat white and pink flowers, contrasting but no tall stems.
-   for(const [x,y] of [[12,13],[19,18],[13,21]]){
-     const petal=i===11?32:31;
-     for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]])put(a,x+dx,y+dy,petal);
-     put(a,x,y,35);
-   }
+   for(const [x,y] of [[12,12],[19,16],[13,21]])flatBloom(a,x,y,i===11?32:31,i===11?36:32,35);
  }else{
    // Flush clover/leaf carpet detail, distinct from tall wall foliage.
    for(const [x,y] of [[12,14],[19,19],[14,21]]){
-     ellipse(a,x-1,y,1.4,1.1,60);ellipse(a,x+1,y-1,1.4,1.2,61);put(a,x,y+1,58);
+     ellipse(a,x-1,y,1.8,1.5,8);ellipse(a,x+1,y-1,1.8,1.5,9);ellipse(a,x+1,y+1,1.6,1.3,7);put(a,x,y+2,5);
    }
  }
  copy(a,decor,i*32,0,true);copy(a,decor,i*32,32);
@@ -172,7 +179,7 @@ for(let y=0;y<8;y++)for(let x=0;x<12;x++){
  let wall=x===0||x===11||y===0||y===7||(x===4&&y===2)||(x===7&&y===5);
  let live=x<6;let col=(x%2===0?0:1);let mat=sub(materials,col*96+(x%3)*32,(live?192:0)+(y%3)*32,32,32);copy(mat,preview,x*32,y*32);
  if(wall){rect(preview,x*32,y*32,32,32,2);let z=sub(foliage,((x+y*3)%8)*32,0,32,32);copy(z,preview,x*32,y*32,false,true);if((x+y*7)%5===0)copy(sub(decor,((x+y)%2+6)*32,0,32,32),preview,x*32,y*32,false,true);if(x===4&&y===2||x===7&&y===5)copy(sub(decor,4*32,0,32,32),preview,x*32,y*32,false,true);}
- else if(live&&(x*7+y*13)%3===0)copy(sub(decor,[0,1,2,3,8,9,10,11,12,13][(x+y*3)%10]*32,32,32,32),preview,x*32,y*32,false,true);
+ else if(live&&(x*7+y*13)%5!==0)copy(sub(decor,[0,1,2,3,8,9,10,11,12,13][(x+y*3)%10]*32,32,32,32),preview,x*32,y*32,false,true);
 }
 copy(sub(vineRuns,0,0,64,32),preview,32,0,false,true);
 copy(sub(vineRuns,0,128,96,32),preview,160,0,false,true);

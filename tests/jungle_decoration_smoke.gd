@@ -26,6 +26,12 @@ func _run() -> void:
 	if not varied or counts.values().min() <= 0:
 		_fail("Different visual seeds must provide variation.")
 		return
+	var decorated_count: int = 0
+	for count in counts.values():
+		decorated_count += int(count)
+	if decorated_count < 7400 or decorated_count > 8200:
+		_fail("Layered density should be near 78 percent, without filling every tile.")
+		return
 	for y in range(rows.size()):
 		for x in range(rows[y].length()):
 			var cell := Vector2i(x, y)

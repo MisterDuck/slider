@@ -4,10 +4,10 @@ const ATLAS: Texture2D = preload("res://art/jungle/layered_v1/decorations.png")
 const VINE_ATLAS: Texture2D = preload("res://art/jungle/layered_v1/vine_runs.png")
 const FLOWER_KINDS: Array[int] = [0, 1, 2, 11, 12]
 const FLOOR_KINDS: Array[int] = [0, 1, 2, 3, 8, 9, 10, 11, 12, 13]
-const FLOWER_PERCENT := 20
-const LITTER_PERCENT := 8
-const PEBBLE_PERCENT := 18
-const CLOVER_PERCENT := 6
+const FLOWER_PERCENT := 32
+const LITTER_PERCENT := 10
+const PEBBLE_PERCENT := 26
+const CLOVER_PERCENT := 10
 const LONG_VINE_PERCENT := 65
 const ROCK_PERCENT := 24
 const VINE_PERCENT := 30
@@ -139,7 +139,7 @@ func sprite(kind: int, live: bool) -> Image:
 
 
 func stamp_floor(target: Image, cell: Vector2i, art_seed: int, kind: int) -> void:
-	# Floor motifs occupy only the middle 12×12 of the sprite. Shifting
+	# Floor motifs occupy only the middle 16×16 of the sprite. Shifting
 	# by up to four pixels stays inside the cell, and avoids all corner
 	# bleed patches. No raised rock/vine art can enter this method.
 	if kind not in FLOOR_KINDS:
