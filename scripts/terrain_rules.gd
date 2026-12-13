@@ -132,7 +132,7 @@ static func draw_tile(canvas: CanvasItem, rect: Rect2, viewport: Rect2, tile: Di
 			var direction: Vector2 = tile.direction
 			var side := direction.orthogonal()
 			for offset in [-10, 10]:
-				var tip := center + direction * (offset + 7)
+				var tip: Vector2 = center + direction * (float(offset) + 7.0)
 				canvas.draw_line(tip - direction * 11 + side * 9, tip, accent, 4)
 				canvas.draw_line(tip - direction * 11 - side * 9, tip, accent, 4)
 		"teleport":
@@ -143,7 +143,7 @@ static func draw_tile(canvas: CanvasItem, rect: Rect2, viewport: Rect2, tile: Di
 				canvas.draw_line(center + Vector2(2, -6), center + Vector2(8, 0), accent, 3.0)
 				canvas.draw_line(center + Vector2(2, 6), center + Vector2(8, 0), accent, 3.0)
 		"trap":
-			var raised := state.get("phase", "") == "danger"
+			var raised: bool = str(state.get("phase", "")) == "danger"
 			var warning := bool(state.get("warning", false))
 			var height := 19.0 if raised else (7.0 if warning else 3.0)
 			for x in [-15, 0, 15]:

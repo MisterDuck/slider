@@ -757,7 +757,7 @@ func _advance_movement(control: Vector2, delta: float) -> void:
 	while left > 0.000001 and phase == Phase.PLAYING:
 		var grip := effects.has("grip")
 		var tile: Dictionary = Terrain.at(terrain, player_pos)
-		var on_ice := tile.get("kind", "") == "slippery" and not grip
+		var on_ice: bool = str(tile.get("kind", "")) == "slippery" and not grip
 		if not on_ice:
 			slide_direction = Vector2.ZERO
 		elif slide_direction == Vector2.ZERO and control != Vector2.ZERO:
@@ -1334,7 +1334,7 @@ func _update_hud() -> void:
 			if preset < 0:
 				var final_level := campaign_level + 1 >= LEVELS.size()
 				var heading := "LEVEL %02d WARPED" % (campaign_level + 1) if warped else "LEVEL %02d RESTORED" % (campaign_level + 1)
-				var detail := "Next level code: " + LEVEL_CODES[campaign_level + 1] if not final_level else ("Test campaign complete (warp)" if warped else "Test campaign complete")
+				var detail: String = "Next level code: " + str(LEVEL_CODES[campaign_level + 1]) if not final_level else ("Test campaign complete (warp)" if warped else "Test campaign complete")
 				hud.text = "%s\n%s\nLives remaining: %d\n%s\n\n%s %s\n%s Return to Main Menu\n\nW/S or D-pad: choose    Enter/A: select" % [heading, WORLD_NAME, lives, detail, ">" if result_choice == 0 else " ", "Finish" if final_level else "Continue", ">" if result_choice == 1 else " "]
 			else:
 				hud.text = "ALL TILES RESTORED\nGenerated preview\nLives remaining: %d\nSeed: %d\n\n%s Retry preview\n%s Return to Main Menu\n\nR/X: new seed    Enter/A: select" % [lives, seed, ">" if result_choice == 0 else " ", ">" if result_choice == 1 else " "]

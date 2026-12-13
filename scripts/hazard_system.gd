@@ -19,7 +19,7 @@ func reset(terrain: Dictionary) -> void:
 			enabled = true
 		elif tile.kind == "trap":
 			enabled = true
-			var phase := "danger" if tile.mode == "permanent" else ("safe" if tile.mode == "timed" else "armed")
+			var phase: String = "danger" if str(tile.mode) == "permanent" else ("safe" if str(tile.mode) == "timed" else "armed")
 			traps[cell] = {"mode": tile.mode, "phase": phase, "left": float(tile.safe) if tile.mode == "timed" else 0.0, "safe": tile.safe, "danger": tile.danger, "delay": tile.delay, "rearm": tile.rearm, "latched": false}
 
 

@@ -303,3 +303,7 @@ Added three original transparent 32px east-facing poses and exact indexed source
 
 ### Mascot SNES-style integration candidate
 User rejected all three review_v1 designs, then approved the new original generated SNES concept direction. Converted concept into a 96×352 transparent indexed native PNG with eight idle and sixteen walk frames, plus eight victory cells. Directional right-side art extracted and quantized; mirrored westward, south manually reconstructed because reference had identical north/south. Alternating foot motion, palette, proportions and south face remain review candidates. Victory uses existing two-second celebration clock. `USE_MASCOT_SNES` defaults true with v3/legacy fallback, no simulation changes. PNG blob matches local bytes; static inspection and 30 unique cells (victory bookends repeat east idle) confirmed. New mascot regression script verifies resource, dimensions, mapping, frame counts, size and victory. Engine testing and final visual approval pending. Existing artwork and gameplay smoke suite still required.
+
+
+### Launch parser hotfix
+User reported a GDScript parser failure on `on_ice`. Explicit bool and string conversion remove Variant inference at the terrain lookup. Audited related declarations and typed the trap renderer's `raised`, conveyor arrow `tip`, hazard phase and completion code text. No gameplay or artwork changes. Engine unavailable here; parser/runtime verification remains pending and is the immediate priority before further work.
