@@ -1,0 +1,103 @@
+extends SceneTree
+
+const Generator = preload("res://scripts/level_generator.gd")
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var board: Variant = load("res://scenes/graybox.tscn").instantiate()
+	if board.get_script() == null:
+		_fail("The game script did not compile.")
+		return
+	root.add_child(board)
+	for preset in 3:
+		for seed_value in 32:
+			var seed_number := 4294967295 if seed_value == 31 else seed_value * 1234567
+			var result: Dictionary = Generator.generate(seed_number, preset)
+			if result.is_empty() or not Generator.verify(result.rows, result.spawn, result.witness):
+				_fail("No certified route for preset %d seed %d" % [preset, seed_number])
+				return
+			if result != Generator.generate(seed_number, preset):
+				_fail("Generator is not deterministic for preset %d seed %d" % [preset, seed_number])
+				return
+			if result.time <= result.witness.size() * Generator.STEP_SECONDS:
+				_fail("The level timer is shorter than its route.")
+				return
+			for row in result.rows:
+				for cell in row:
+					if cell != "#" and cell != ".":
+						_fail("Generated mode must contain only certified static tiles.")
+						return
+			board._load_generated(preset, seed_number)
+			board.phase = 1 # PLAYING
+			for direction in result.witness:
+				board._step(direction)
+			if board.dirty_count != 0 or board.phase != 3: # WON
+				_fail("The real game could not complete a certified level.")
+				return
+			board._reset_board()
+			if board.dirty_count == 0 or board.seed != seed_number:
+				_fail("Retry did not restore the generated level.")
+				return
+	board.phase = 0 # TITLE
+	board.menu_index = 0
+	board._unhandled_input(_pad(JOY_BUTTON_DPAD_DOWN))
+	if board.menu_index != 1:
+		_fail("Controller navigation must reach generated mode.")
+		return
+	board.menu_index = 4 # Play a seed
+	board._unhandled_input(_key(KEY_ENTER))
+	if board.phase != 5: # SEED_ENTRY
+		_fail("The seed screen must be accessible from the title menu.")
+		return
+	board._unhandled_input(_digit(KEY_4, 52))
+	board._unhandled_input(_digit(KEY_2, 50))
+	if board.seed_text != "42":
+		_fail("Keyboard seed entry failed.")
+		return
+	board.seed_text = "4294967295"
+	board._append_digit("1")
+	if board.seed_text != "4294967295":
+		_fail("Out-of-range seeds must be rejected.")
+		return
+	board._unhandled_input(_key(KEY_BACKSPACE))
+	if board.phase != 0:
+		_fail("Back must leave the seed screen.")
+		return
+	board._unhandled_input(_key(KEY_ENTER))
+	board._unhandled_input(_pad(JOY_BUTTON_A)) # keypad starts on 1
+	board.keypad_index = 11 # PLAY
+	board._unhandled_input(_pad(JOY_BUTTON_A))
+	if board.phase != 1 or board.seed != 1 or board.preset != 1:
+		_fail("Controller keypad must start the requested seed.")
+		return
+	print("PASS: 96 seeds across three presets, deterministic and winnable in-game; seed entry")
+	quit(0)
+
+
+func _key(code: Key) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = true
+	return event
+
+
+func _digit(code: Key, unicode_value: int) -> InputEventKey:
+	var event := _key(code)
+	event.unicode = unicode_value
+	return event
+
+
+func _pad(code: JoyButton) -> InputEventJoypadButton:
+	var event := InputEventJoypadButton.new()
+	event.button_index = code
+	event.pressed = true
+	return event
+
+
+func _fail(reason: String) -> void:
+	push_error(reason)
+	quit(1)

@@ -8,6 +8,9 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var board: Variant = load("res://scenes/graybox.tscn").instantiate()
+	if board.get_script() == null:
+		_fail("The game script did not compile or attach to the scene.")
+		return
 	root.add_child(board)
 	if board.dirty_count <= 0:
 		_fail("The initial board must contain dirty tiles.")

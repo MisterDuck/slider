@@ -1,0 +1,134 @@
+extends RefCounted
+## Static layouts only: every generated level carries a verified completion route.
+
+const VERSION := 1
+const STEP_SECONDS := 0.15 # Conservative upper bound for the graybox's 0.11-second repeat.
+const PRESETS := [Vector2i(14, 12), Vector2i(16, 13), Vector2i(18, 14)]
+const DIRECTIONS := [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
+
+
+static func generate(seed: int, preset: int = 0) -> Dictionary:
+	if preset < 0 or preset >= PRESETS.size():
+		return {}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var size: Vector2i = PRESETS[preset]
+	var grid: Array[Array] = []
+	for y in size.y:
+		var row: Array = []
+		for x in size.x:
+			row.append("#" if x == 0 or y == 0 or x == size.x - 1 or y == size.y - 1 else ".")
+		grid.append(row)
+	var spawn := Vector2i(1, 1)
+	var candidates: Array[Vector2i] = []
+	for y in range(1, size.y - 1):
+		for x in range(1, size.x - 1):
+			var cell := Vector2i(x, y)
+			if cell != spawn:
+				candidates.append(cell)
+	for i in range(candidates.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var temp := candidates[i]
+		candidates[i] = candidates[j]
+		candidates[j] = temp
+	var wall_target := int(candidates.size() * (0.18 + preset * 0.04))
+	var walls := 0
+	for cell in candidates:
+		if walls >= wall_target:
+			break
+		grid[cell.y][cell.x] = "#"
+		if _reachable(grid, spawn) == _floor_count(grid):
+			walls += 1
+		else:
+			grid[cell.y][cell.x] = "."
+	var witness: Array[Vector2i] = []
+	var visited: Dictionary = {}
+	_build_witness(grid, spawn, visited, witness)
+	if visited.size() != _floor_count(grid):
+		return {}
+	var rows: Array[String] = []
+	for row in grid:
+		rows.append("".join(PackedStringArray(row)))
+	if not verify(rows, spawn, witness):
+		return _fallback(seed, preset, size, spawn)
+	var seconds := maxi(25, ceili(float(witness.size()) * STEP_SECONDS * 2.0 + 5.0))
+	return {"rows": rows, "spawn": spawn, "time": float(seconds), "witness": witness, "seed": seed, "preset": preset, "version": VERSION}
+
+
+static func _fallback(seed: int, preset: int, size: Vector2i, spawn: Vector2i) -> Dictionary:
+	var grid: Array[Array] = []
+	for y in size.y:
+		var row: Array = []
+		for x in size.x:
+			row.append("#" if x == 0 or y == 0 or x == size.x - 1 or y == size.y - 1 else ".")
+		grid.append(row)
+	var witness: Array[Vector2i] = []
+	var visited: Dictionary = {}
+	_build_witness(grid, spawn, visited, witness)
+	var rows: Array[String] = []
+	for row in grid:
+		rows.append("".join(PackedStringArray(row)))
+	if not verify(rows, spawn, witness):
+		return {}
+	var seconds := maxi(25, ceili(float(witness.size()) * STEP_SECONDS * 2.0 + 5.0))
+	return {"rows": rows, "spawn": spawn, "time": float(seconds), "witness": witness, "seed": seed, "preset": preset, "version": VERSION}
+
+
+static func verify(rows: Array[String], spawn: Vector2i, witness: Array[Vector2i]) -> bool:
+	if rows.is_empty() or spawn.x < 0 or spawn.y < 0 or spawn.y >= rows.size() or spawn.x >= rows[0].length():
+		return false
+	var position := spawn
+	var clean: Dictionary = {spawn: true}
+	for direction in witness:
+		if not DIRECTIONS.has(direction):
+			return false
+		position += direction
+		if position.y < 0 or position.y >= rows.size() or position.x < 0 or position.x >= rows[position.y].length() or rows[position.y][position.x] != ".":
+			return false
+		clean[position] = true
+	var floor_total := 0
+	for row in rows:
+		for cell in row:
+			if cell == ".":
+				floor_total += 1
+	return rows[spawn.y][spawn.x] == "." and clean.size() == floor_total
+
+
+static func _floor_count(grid: Array[Array]) -> int:
+	var total := 0
+	for row in grid:
+		for cell in row:
+			if cell == ".":
+				total += 1
+	return total
+
+
+static func _reachable(grid: Array[Array], spawn: Vector2i) -> int:
+	var queue: Array[Vector2i] = [spawn]
+	var seen: Dictionary = {spawn: true}
+	var index := 0
+	while index < queue.size():
+		var current := queue[index]
+		index += 1
+		for direction in DIRECTIONS:
+			var next: Vector2i = current + direction
+			if next.y < 0 or next.y >= grid.size() or next.x < 0 or next.x >= grid[next.y].size():
+				continue
+			if grid[next.y][next.x] != "." or seen.has(next):
+				continue
+			seen[next] = true
+			queue.append(next)
+	return seen.size()
+
+
+static func _build_witness(grid: Array[Array], cell: Vector2i, visited: Dictionary, route: Array[Vector2i]) -> void:
+	visited[cell] = true
+	for direction in DIRECTIONS:
+		var next: Vector2i = cell + direction
+		if next.y < 0 or next.y >= grid.size() or next.x < 0 or next.x >= grid[next.y].size():
+			continue
+		if grid[next.y][next.x] != "." or visited.has(next):
+			continue
+		route.append(direction)
+		_build_witness(grid, next, visited, route)
+		route.append(-direction)

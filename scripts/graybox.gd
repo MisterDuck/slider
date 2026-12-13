@@ -1,5 +1,7 @@
 extends Node2D
-## First playable: grid movement, tile cleaning, timer, and keyboard/gamepad flow.
+## Graybox campaign + certified seeded levels; art/menus are temporary.
+
+const Generator = preload("res://scripts/level_generator.gd")
 
 const CELL := 44
 const ORIGIN := Vector2i(172, 132)
@@ -20,9 +22,20 @@ const MAP := [
 	"##############",
 ]
 
-enum Phase { TITLE, PLAYING, PAUSED, WON, LOST }
+const MENU := ["Handcrafted level", "Generated: small", "Generated: medium", "Generated: large", "Play a seed"]
+const KEYPAD := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "DEL", "0", "PLAY"]
+enum Phase { TITLE, PLAYING, PAUSED, WON, LOST, SEED_ENTRY }
 
 var phase: Phase = Phase.TITLE
+var menu_index := 0
+var keypad_index := 0
+var seed_text := ""
+var seed_preset := 1
+var generation_error := ""
+var preset := -1 # -1 = fixed level
+var seed := 0
+var rows: Array[String] = []
+var level_time := START_TIME
 var player := Vector2i(1, 1)
 var facing := Vector2i.RIGHT
 var clean_cells: Dictionary = {}
@@ -41,7 +54,7 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	layer.add_child(hud)
-	_reset_board()
+	_load_fixed()
 	_update_hud()
 	queue_redraw()
 
@@ -59,6 +72,7 @@ func _setup_input() -> void:
 	_bind_key("confirm", KEY_SPACE)
 	_bind_key("pause", KEY_ESCAPE)
 	_bind_key("restart", KEY_R)
+	_bind_key("back", KEY_BACKSPACE)
 	_bind_pad("move_left", JOY_BUTTON_DPAD_LEFT)
 	_bind_pad("move_right", JOY_BUTTON_DPAD_RIGHT)
 	_bind_pad("move_up", JOY_BUTTON_DPAD_UP)
@@ -70,6 +84,7 @@ func _setup_input() -> void:
 	_bind_pad("confirm", JOY_BUTTON_A)
 	_bind_pad("pause", JOY_BUTTON_START)
 	_bind_pad("restart", JOY_BUTTON_X)
+	_bind_pad("back", JOY_BUTTON_B)
 
 
 func _bind_key(action: StringName, key: Key) -> void:
@@ -100,11 +115,11 @@ func _reset_board() -> void:
 	facing = Vector2i.RIGHT
 	clean_cells.clear()
 	dirty_count = 0
-	for y in MAP.size():
-		for x in MAP[y].length():
-			if MAP[y][x] == ".":
+	for y in rows.size():
+		for x in rows[y].length():
+			if rows[y][x] == ".":
 				dirty_count += 1
-	remaining = START_TIME
+	remaining = level_time
 	step_cooldown = 0.0
 	last_direction = Vector2i.ZERO
 	# The spawn cell is initially clean; subsequent visits never count twice.
@@ -112,14 +127,38 @@ func _reset_board() -> void:
 
 
 func _paint(cell: Vector2i) -> void:
-	if MAP[cell.y][cell.x] == "." and not clean_cells.has(cell):
+	if rows[cell.y][cell.x] == "." and not clean_cells.has(cell):
 		clean_cells[cell] = true
 		dirty_count -= 1
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_echo():
+		return
+	if phase == Phase.SEED_ENTRY:
+		_seed_input(event)
+		return
+	if phase == Phase.TITLE and (event.is_action_pressed("move_up") or event.is_action_pressed("move_down")):
+		menu_index = posmod(menu_index + (-1 if event.is_action_pressed("move_up") else 1), MENU.size())
+		_update_hud()
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("confirm") and not event.is_echo():
-		if phase == Phase.TITLE or phase == Phase.WON or phase == Phase.LOST:
+		if phase == Phase.TITLE:
+			if menu_index == 4:
+				seed_text = ""
+				seed_preset = 1
+				keypad_index = 0
+				phase = Phase.SEED_ENTRY
+			elif menu_index == 0:
+				_load_fixed()
+				phase = Phase.PLAYING
+			else:
+				phase = Phase.PLAYING if _load_generated(menu_index - 1, randi()) else Phase.TITLE
+			_update_hud()
+			queue_redraw()
+			get_viewport().set_input_as_handled()
+		elif phase == Phase.WON or phase == Phase.LOST or phase == Phase.PAUSED:
 			_reset_board()
 			phase = Phase.PLAYING
 			_update_hud()
@@ -133,12 +172,88 @@ func _unhandled_input(event: InputEvent) -> void:
 		_update_hud()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("restart") and not event.is_echo():
-		if phase == Phase.PLAYING or phase == Phase.PAUSED:
-			_reset_board()
-			phase = Phase.PLAYING
+		if phase == Phase.WON or phase == Phase.LOST or phase == Phase.PLAYING or phase == Phase.PAUSED:
+			if preset >= 0:
+				phase = Phase.PLAYING if _load_generated(preset, randi()) else Phase.TITLE
+			else:
+				_reset_board()
+				phase = Phase.PLAYING
 			_update_hud()
 			queue_redraw()
 			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("back") and not event.is_echo():
+		if phase == Phase.PAUSED or phase == Phase.WON or phase == Phase.LOST:
+			phase = Phase.TITLE
+			_update_hud()
+			queue_redraw()
+			get_viewport().set_input_as_handled()
+
+
+func _seed_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.unicode >= 48 and event.unicode <= 57:
+			_append_digit(char(event.unicode))
+			_update_hud()
+			get_viewport().set_input_as_handled()
+			return
+	if event.is_action_pressed("back") and not event.is_echo():
+		phase = Phase.TITLE
+	elif event.is_action_pressed("restart") and not event.is_echo():
+		seed_text = seed_text.left(-1)
+	elif event.is_action_pressed("move_left"):
+		keypad_index = posmod(keypad_index - 1, KEYPAD.size())
+	elif event.is_action_pressed("move_right"):
+		keypad_index = posmod(keypad_index + 1, KEYPAD.size())
+	elif event.is_action_pressed("move_up"):
+		keypad_index = posmod(keypad_index - 3, KEYPAD.size())
+	elif event.is_action_pressed("move_down"):
+		keypad_index = posmod(keypad_index + 3, KEYPAD.size())
+	elif event.is_action_pressed("pause") and not event.is_echo():
+		seed_preset = (seed_preset + 1) % Generator.PRESETS.size()
+	elif event.is_action_pressed("confirm") and not event.is_echo():
+		var key: String = KEYPAD[keypad_index]
+		if key == "DEL":
+			seed_text = seed_text.left(-1)
+		elif key == "PLAY":
+			if seed_text.length() > 0:
+				phase = Phase.PLAYING if _load_generated(seed_preset, seed_text.to_int()) else Phase.TITLE
+				queue_redraw()
+		else:
+			_append_digit(key)
+	_update_hud()
+	if phase == Phase.TITLE:
+		queue_redraw()
+	get_viewport().set_input_as_handled()
+
+
+func _append_digit(digit: String) -> void:
+	var candidate := seed_text + digit
+	if candidate.length() <= 10 and candidate.to_int() <= 4294967295:
+		seed_text = candidate
+
+
+func _load_fixed() -> void:
+	preset = -1
+	seed = 0
+	level_time = START_TIME
+	rows.clear()
+	for row in MAP:
+		rows.append(row)
+	_reset_board()
+
+
+func _load_generated(next_preset: int, next_seed: int) -> bool:
+	var result: Dictionary = Generator.generate(next_seed, next_preset)
+	if result.is_empty():
+		generation_error = "Map generation failed. Try another seed."
+		return false
+	generation_error = ""
+	preset = next_preset
+	seed = next_seed
+	rows = result.rows
+	level_time = result.time
+	_reset_board()
+	return true
 
 
 func _physics_process(delta: float) -> void:
@@ -176,9 +291,9 @@ func _direction() -> Vector2i:
 func _step(direction: Vector2i) -> void:
 	facing = direction
 	var next := player + direction
-	if next.y < 0 or next.y >= MAP.size() or next.x < 0 or next.x >= MAP[0].length():
+	if next.y < 0 or next.y >= rows.size() or next.x < 0 or next.x >= rows[0].length():
 		return
-	if MAP[next.y][next.x] == "#":
+	if rows[next.y][next.x] == "#":
 		return
 	player = next
 	_paint(player)
@@ -190,29 +305,43 @@ func _step(direction: Vector2i) -> void:
 func _update_hud() -> void:
 	match phase:
 		Phase.TITLE:
-			hud.text = "UNTITLED TILE GAME   |   Enter / A: start"
+			hud.text = "UNTITLED TILE GAME\nW / S or D-pad / Stick: choose    Enter / A: start\n"
+			for i in MENU.size():
+				hud.text += "\n%s %s" % [">" if i == menu_index else " ", MENU[i]]
+			if not generation_error.is_empty():
+				hud.text += "\n" + generation_error
+		Phase.SEED_ENTRY:
+			hud.text = "PLAY A SEED   |   %s\nStart: change size   B / Backspace: menu\nSeed (0–4294967295): %s\n" % [["Small", "Medium", "Large"][seed_preset], seed_text]
+			for i in KEYPAD.size():
+				if i % 3 == 0:
+					hud.text += "\n"
+				hud.text += "  %s%-5s" % [">" if i == keypad_index else " ", KEYPAD[i]]
 		Phase.PLAYING:
-			hud.text = "Dirty: %d   Time: %d\nWASD / Arrows / Stick / D-pad     Esc / Start: pause" % [dirty_count, ceili(remaining)]
+			hud.text = "Dirty: %d   Time: %d%s\nWASD / Arrows / Stick / D-pad    Esc / Start: pause" % [dirty_count, ceili(remaining), "   Seed: %d" % seed if preset >= 0 else ""]
 		Phase.PAUSED:
-			hud.text = "PAUSED   |   Esc / Start: resume   R / X: restart"
+			hud.text = "PAUSED   |   Esc / Start: resume   Enter / A: retry\nR / X: new seed (generated)    Backspace / B: menu"
 		Phase.WON:
-			hud.text = "ALL TILES CLEAN!   |   Enter / A: replay"
+			hud.text = "ALL TILES CLEAN!%s   |   Enter / A: retry\nR / X: new seed (generated)    Backspace / B: menu" % ["   Seed: %d" % seed if preset >= 0 else ""]
 		Phase.LOST:
-			hud.text = "TIME UP   |   Enter / A: retry"
+			hud.text = "TIME UP%s   |   Enter / A: retry\nR / X: new seed (generated)    Backspace / B: menu" % ["   Seed: %d" % seed if preset >= 0 else ""]
 
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, Vector2(960, 720)), Color("#101c26"))
-	for y in MAP.size():
-		for x in MAP[y].length():
+	if phase == Phase.TITLE or phase == Phase.SEED_ENTRY:
+		return
+	var tile_size := 44 if preset < 0 else 36
+	var origin := ORIGIN if preset < 0 else Vector2i((960 - rows[0].length() * tile_size) / 2, 170)
+	for y in rows.size():
+		for x in rows[y].length():
 			var cell := Vector2i(x, y)
-			var rect := Rect2(Vector2(ORIGIN + cell * CELL), Vector2(CELL - 2, CELL - 2))
-			if MAP[y][x] == "#":
+			var rect := Rect2(Vector2(origin + cell * tile_size), Vector2(tile_size - 2, tile_size - 2))
+			if rows[y][x] == "#":
 				draw_rect(rect, Color("#304454"))
 			elif clean_cells.has(cell):
 				draw_rect(rect, Color("#8cd5a5"))
 			else:
 				draw_rect(rect, Color("#dd876f"))
-	var center := Vector2(ORIGIN + player * CELL) + Vector2(CELL / 2.0, CELL / 2.0)
-	draw_circle(center, CELL * 0.34, Color("#f7db76"))
-	draw_line(center, center + Vector2(facing) * CELL * 0.28, Color("#354052"), 4.0)
+	var center := Vector2(origin + player * tile_size) + Vector2(tile_size / 2.0, tile_size / 2.0)
+	draw_circle(center, tile_size * 0.34, Color("#f7db76"))
+	draw_line(center, center + Vector2(facing) * tile_size * 0.28, Color("#354052"), 4.0)
