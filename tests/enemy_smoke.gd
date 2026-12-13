@@ -74,6 +74,13 @@ func _run() -> void:
 	if Vector2(stalker.pos).distance_to(target) > Enemies.CONTACT_RADIUS:
 		_fail("Stalker must find a route around the wall without line of sight.")
 		return
+	# The open map has the same size as the previous wall map; old solid
+	# cells must be explicitly cleared even if the grid region is unchanged.
+	system.reset(rows, [{"kind": "stalker", "pos": Vector2(2.5, 2.5)}], [])
+	system.tick_enemies(rows, 1.0, target)
+	if Vector2(system.enemies[0].pos).distance_to(Vector2(5.5, 2.5)) > 0.001:
+		_fail("Stalker navigation must forget walls from the previous same-sized map.")
+		return
 	system.reset(rows, [{"kind": "crawler", "pos": Vector2(2.5, 3.5), "waypoints": [Vector2(4.5, 3.5)]}], [])
 	var crawler: Dictionary = system.enemies[0]
 	system.tick_enemies(rows, 0.4, target)

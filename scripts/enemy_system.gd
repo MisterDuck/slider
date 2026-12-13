@@ -138,8 +138,10 @@ func _ensure_navigation(rows: Array[String]) -> void:
 	navigation.update()
 	for y in range(rows.size()):
 		for x in range(width):
-			if x >= rows[y].length() or not Rules.can_occupy(rows, Vector2(x + 0.5, y + 0.5)):
-				navigation.set_point_solid(Vector2i(x, y))
+			# AStarGrid2D.update can be a no-op for equal-sized maps. Explicitly
+			# assign both solid and open cells so a prior map cannot leave walls.
+			var solid := x >= rows[y].length() or not Rules.can_occupy(rows, Vector2(x + 0.5, y + 0.5))
+			navigation.set_point_solid(Vector2i(x, y), solid)
 
 
 static func _cell(pos: Vector2) -> Vector2i:

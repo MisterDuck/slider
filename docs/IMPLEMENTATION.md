@@ -249,3 +249,5 @@ User manually verified prior level-one spawn/contact/shooting behavior. Replaced
 
 ### Enemy batch: Stalker, Crawler, Wisp
 Added eight-way cached grid pathfinding for Stalker with strict diagonal corner avoidance and shared swept occupancy; 3 tiles/sec. Crawler uses validated cardinal waypoint routes, ping-pong or closed loops at 2.5 tiles/sec; wall-follow remains open. Wisp pursues directly through walls at 1.75 tiles/sec with map bounds. All share collection/contact/hit logic. Configurable positive-weight portal pools now support four kinds; reservation check applies to direct spawns. Test fixtures: level 1 Puff, level 2 Stalker (G7KM), level 3 Crawler and Wisp portal (R5TD). Distinct temporary shapes, no new art. Added regression coverage. Godot runtime unavailable; do not mark gate passed. User requested batching tasks before testing.
+
+Navigation follow-up: explicitly reset both solid and walkable AStarGrid2D cells when map geometry changes, including equal-sized levels where update() may not rebuild the grid. Added a same-size obstacle-to-open-map regression case. Engine run pending.
