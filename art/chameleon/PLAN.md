@@ -1,10 +1,11 @@
 # Theme and art production plan
 
 ## 1. Creative brief
-**Approved core theme:** a mysterious force has stolen the world's colors. A magical green chameleon restores them, one tile at a time. Enemies try to stop him, not undo his work. Every eligible square becomes painted as the chameleon moves. Completion means no unpainted squares remain; the timer is the arcade challenge. A story villain or explanation for the timer is intentionally not locked. Game name and mascot name are TBD.
+**Approved core theme:** a mysterious force has stolen the world's colors. A magical green chameleon restores them, one tile at a time. Enemies try to stop him, not undo his work. Every eligible square becomes painted as the chameleon moves. Normal completion means no unpainted squares remain; the approved warp door is a separate stage-skip route whose scoring and presentation remain open. The timer is the arcade challenge. A story villain or explanation for the timer is intentionally not locked. Game name and mascot name are TBD.
 
 ### Confirmed by discussion
-- **Scoring (decision 15): simplified scoring, no dedicated score collectibles.** Do not add food, gems, insects, coins or other pickups whose sole purpose is awarding points. Score is intended to come from restoring tiles, defeating enemies and remaining time upon victory; exact point values and formulas remain open. Functional pickups such as temporary weapon orbs and possible extra-time items are separate from score collectibles. The existing graybox score pickup and draft crystal sprite predate this decision and are superseded for the target design; remove or repurpose them during later integration, not in this documentation change.
+- **Non-weapon power-ups (decision 16): seven approved types.** Extra time, Speed boost, Protective barrier, Grip shoes, Extra life, Warp door and Mystery orb. These are approved for the overall game design, not necessarily all for the first playable slice. Their individual timing, stacking, exact effects, visual designs and availability remain subject to subsequent decisions. No power-up may remove restored color; a warp is an explicit alternate stage-clear route, not an unpainting mechanic. Generated-mode additions require appropriate verification.
+- **Scoring (decision 15): simplified scoring, no dedicated score collectibles.** Do not add food, gems, insects, coins or other pickups whose sole purpose is awarding points. Score is intended to come from restoring tiles, defeating enemies and remaining time upon victory; exact point values and formulas remain open. Functional pickups such as temporary weapon orbs and extra-time items are separate from score collectibles. The existing graybox score pickup and draft crystal sprite predate this decision and are superseded for the target design; remove or repurpose them during later integration, not in this documentation change.
 - **Weapon orb identification (decision 14): color plus simple symbol.** Each weapon orb has a distinct color and a tiny readable symbol representing its effect. Do not rely on hue alone; verify recognition at native sprite scale and against grayscale, muted and restored terrain. Example candidates: red/beam for laser, cyan/snowflake for freeze, yellow/bolt for rapid fire, purple/angled arrow for bounce, rainbow/radial star for eight-direction fire. Exact mappings, weapon roster, durations and final sprites are not yet approved. Reuse the same symbol in the HUD if practical.
 - **Weapon pickup appearance (decision 13): color orbs.** Special weapons appear as small floating magical color orbs, distinct from other functional pickups, enemies and projectiles. Keep their silhouettes compact and their details simple enough for 8-bit gameplay. Floating animation and exact size remain to be tested.
 - **Weapon upgrades (decision 12, provisional approval): temporary timed weapons.** Collecting a special weapon activates it for a limited duration, after which the basic directional color projectile automatically returns. Duration starts on collection, counts only during active gameplay, and pauses with the game. Suggested initial tuning: triple shot 20 s, four-direction shot 15 s, eight-direction shot 10 s, rapid fire 20 s, laser 15 s, freeze shot 20 s, bouncing projectile 20 s. These are candidate weapons and playtest values, not an approved roster or verified historical Slider durations. Exact weapon replacement/refresh rules, carryover, icons and HUD presentation remain open. Weapons never restore or remove tile color. Existing graybox gameplay is unchanged.
@@ -45,6 +46,19 @@ Use native 16×16 tiles and sprite cells; one-pixel dark outline, flat palette, 
 | Possible future hazard | Slippery wet paint / ice | Distinct icon and texture; behavior TBD |
 
 Painting is a visual response to the existing overlap rule, not a new paint trail mechanic. The gradual palette fade is visual only, not authoritative state. Initial fade duration to playtest: 0.4 seconds (proposed, not approved); use nearest-neighbor filtering and preserve the pixel grid. Pause freezes ongoing fades; restart clears them; on victory allow any remaining visual fades to finish without delaying the logical win. Recoloring or unpainting tiles is explicitly excluded from all modes. Generated levels remain on their certified ruleset until any new hazards or enemies can be verified.
+
+### Approved non-weapon power-up roster (decision 16)
+| Power-up | Intended effect | Open design questions |
+|---|---|---|
+| Extra time | Adds seconds to the level countdown | Amount, cap, icon |
+| Speed boost | Temporarily increases movement speed | Multiplier, duration, stacking |
+| Protective barrier | Temporarily protects against enemies | Hit limit versus timed immunity, duration |
+| Grip shoes | Negates slippery and directional tile effects | Exact special-tile interactions and duration |
+| Extra life | Grants an additional life | Lives/continues system, limits |
+| Warp door | Skips to the next level | Eligibility, scoring, transition, final-stage handling |
+| Mystery orb | Random positive or negative effect | Allowed effects, odds, duration, feedback |
+
+The mystery orb cannot remove restored tiles, and its effects must respect existing gameplay constraints. No score-only collectibles. Pickup appearance, rules for simultaneous effects and stage availability are pending. Warp doors should not imply the skipped level was fully restored; normal victory still requires all eligible tiles restored. Treat this as an art/design roster, not a change to the current Godot implementation.
 
 ### Enemy family concepts (proposed, not approved individually)
 | Candidate | Silhouette | Potential behavior |
