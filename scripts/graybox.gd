@@ -10,6 +10,8 @@ const JungleV3 = preload("res://art/jungle/v3/jungle_renderer.gd")
 const JungleV4 = preload("res://art/jungle/v4/jungle_polish.gd")
 const JungleFloor = preload("res://art/jungle/floor_v5/connected_renderer.gd")
 const OrganicFloor = preload("res://art/jungle/living_floor/organic_renderer.gd")
+const IntegratedScenery = preload("res://art/jungle/integrated/scenery_renderer.gd")
+const USE_INTEGRATED_SCENERY := true # organic wall substrate and unframed perimeter
 const USE_ORGANIC_FLOOR := true # blended materials and neighbor-aware restoration
 const USE_CONNECTED_JUNGLE := true # floor, connected blockers and cross-edge scenery
 const USE_JUNGLE_V4 := true # backdrop, connected boundaries, pixel shadows and HUD
@@ -105,6 +107,7 @@ var facing := Vector2.RIGHT
 var clean_cells: Dictionary = {}
 var visual_fades: Dictionary = {}
 var organic_floor := OrganicFloor.new()
+var integrated_scenery := IntegratedScenery.new()
 var scenery_fade := 0.0
 var dirty_count := 0
 var remaining := START_TIME
@@ -703,9 +706,11 @@ func _draw() -> void:
 		return
 	var viewport := Rect2(VIEW_ORIGIN, Vector2.ONE * VIEW_CELLS * CELL)
 	var camera_x := _camera_x()
+	var integrated := USE_JUNGLE_ART and USE_JUNGLE_V2 and USE_JUNGLE_V3 and USE_JUNGLE_V4 and USE_CONNECTED_JUNGLE and USE_ORGANIC_FLOOR and JungleFloor.USE_LIVING_FLOOR and USE_INTEGRATED_SCENERY
 	if USE_JUNGLE_ART and USE_JUNGLE_V2 and USE_JUNGLE_V3 and USE_JUNGLE_V4:
-		JungleV4.draw_backdrop(self, Rect2(Vector2.ZERO, CANVAS_SIZE), viewport, scenery_fade)
-	draw_rect(viewport, Color("#172936"))
+		JungleV4.draw_backdrop(self, Rect2(Vector2.ZERO, CANVAS_SIZE), viewport, scenery_fade, not integrated)
+	if not integrated:
+		draw_rect(viewport, Color("#172936"))
 	for y in rows.size():
 		for x in rows[y].length():
 			var cell := Vector2i(x, y)
@@ -717,7 +722,9 @@ func _draw() -> void:
 				var tile_fade: float = scenery_fade if is_wall else (visual_fades.get(cell, 0.0) if clean_cells.has(cell) else 0.0)
 				if USE_JUNGLE_V2:
 					if USE_JUNGLE_V3 and is_wall:
-						if USE_JUNGLE_V4 and JungleV3.is_boundary(rows, cell):
+						if integrated:
+							integrated_scenery.draw_wall(self, organic_floor, rows, visual_fades, cell, tile_rect, viewport, tile_fade)
+						elif USE_JUNGLE_V4 and JungleV3.is_boundary(rows, cell):
 							if not USE_CONNECTED_JUNGLE or not JungleFloor.draw_corner(self, rows, cell, tile_rect, viewport, tile_fade):
 								JungleV4.draw_boundary(self, rows, cell, tile_rect, viewport, tile_fade)
 						elif USE_CONNECTED_JUNGLE and not JungleV3.is_boundary(rows, cell):
