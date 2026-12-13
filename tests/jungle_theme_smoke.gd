@@ -2,9 +2,9 @@ extends SceneTree
 const Organic = preload("res://art/jungle/living_floor/organic_renderer.gd")
 const Integrated = preload("res://art/jungle/integrated/scenery_renderer.gd")
 const ClassicHUD = preload("res://art/jungle/v4/jungle_polish.gd")
-const Materials: Texture2D = preload("res://art/jungle/snes_v1/materials.png")
-const Foliage: Texture2D = preload("res://art/jungle/snes_v1/foliage.png")
-const Backdrop: Texture2D = preload("res://art/jungle/snes_v1/backdrop.png")
+const Materials: Texture2D = preload("res://art/jungle/snes_v2/materials.png")
+const Foliage: Texture2D = preload("res://art/jungle/snes_v2/foliage.png")
+const Backdrop: Texture2D = preload("res://art/jungle/snes_v2/backdrop.png")
 
 
 func _initialize() -> void:
@@ -40,7 +40,7 @@ func _run() -> void:
 	var cell := Vector2i(2, 1)
 	var snes: Dictionary = game.organic_floor._base_for(cell)
 	var snes_pixels: PackedByteArray = snes.image.get_data()
-	if game.jungle_theme != game.JungleTheme.SNES or game.organic_floor.source_atlas != Materials or game.integrated_scenery.source_atlas != Foliage or game._jungle_backdrop() != Backdrop:
+	if game.jungle_theme != game.JungleTheme.SNES or not game.organic_floor.clustered_materials or game.organic_floor.source_atlas != Materials or game.integrated_scenery.source_atlas != Foliage or game._jungle_backdrop() != Backdrop:
 		_fail("Fresh game must default to SNES sources.")
 		return
 	var key := InputEventKey.new()
@@ -49,7 +49,7 @@ func _run() -> void:
 	game._unhandled_input(key)
 	var classic: Dictionary = game.organic_floor._base_for(cell)
 	var classic_pixels: PackedByteArray = classic.image.get_data()
-	if game.jungle_theme != game.JungleTheme.CLASSIC or game.organic_floor.source_atlas != Organic.ATLAS or game.integrated_scenery.source_atlas != Integrated.ATLAS or game._jungle_backdrop() != ClassicHUD.BACKDROP or classic_pixels == snes_pixels:
+	if game.jungle_theme != game.JungleTheme.CLASSIC or game.organic_floor.clustered_materials or game.organic_floor.source_atlas != Organic.ATLAS or game.integrated_scenery.source_atlas != Integrated.ATLAS or game._jungle_backdrop() != ClassicHUD.BACKDROP or classic_pixels == snes_pixels:
 		_fail("T must switch all sources and rebuild cached floor.")
 		return
 	if game.rows != rows or game.player_pos != pos or game.remaining != remaining or game.lives != lives or game.dirty_count != dirty or game.clean_cells != clean or game.visual_fades != fades or game.enemy_system.enemies != enemies or game.phase != game.Phase.PLAYING:
@@ -68,6 +68,15 @@ func _run() -> void:
 	game._reset_board()
 	if game.jungle_theme != game.JungleTheme.CLASSIC:
 		_fail("Retry must preserve selected theme.")
+		return
+	# Verify the new material sampler wraps rather than mirrors its phase.
+	game.set_jungle_theme(game.JungleTheme.SNES)
+	var anchor := Vector2i(0, 0)
+	var pixel := Vector2i(12, 19)
+	var original: Color = game.organic_floor._material_pixel(anchor, pixel, true)
+	var wrapped: Color = game.organic_floor._material_pixel(anchor, pixel + Vector2i(96, 96), true)
+	if original != wrapped:
+		_fail("SNES material must wrap at native patch boundaries.")
 		return
 	print("PASS: two Jungle themes, native atlas geometry, source/cache switch, keyboard/controller and unchanged attempt")
 	quit(0)

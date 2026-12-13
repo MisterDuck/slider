@@ -22,6 +22,7 @@ const CACHE_LIMIT := 1536
 const MASK_BORDER := 7
 
 var source_atlas: Texture2D = ATLAS
+var clustered_materials: bool = false
 var atlas_image: Image
 var base_cache: Dictionary = {}
 var edge_cache: Dictionary = {}
@@ -29,10 +30,11 @@ var patch_layout_cache: Dictionary = {}
 var corner_bleed_cache: Dictionary = {}
 
 
-func set_source_atlas(texture: Texture2D) -> void:
-	if source_atlas == texture:
+func set_source_atlas(texture: Texture2D, use_clusters: bool = false) -> void:
+	if source_atlas == texture and clustered_materials == use_clusters:
 		return
 	source_atlas = texture
+	clustered_materials = use_clusters
 	atlas_image = null
 	base_cache.clear()
 	edge_cache.clear()
@@ -177,8 +179,10 @@ static func mask_alpha(cell: Vector2i, pixel: Vector2i, key: int) -> float:
 
 func _material_pixel(anchor: Vector2i, p: Vector2i, live: bool) -> Color:
 	var layout := _patch_layout_for(anchor)
-	var sx := layout.x * PATCH + mirrored_pixel(p.x + layout.z)
-	var sy := layout.y * PATCH + mirrored_pixel(p.y + layout.w) + (192 if live else 0)
+	# SNES v2 source patches wrap at their edges. Mirroring the old
+	# gradients caused distracting diagonal chevrons in the first theme.
+	var sx: int = layout.x * PATCH + (posmod(p.x + layout.z, PATCH) if clustered_materials else mirrored_pixel(p.x + layout.z))
+	var sy: int = layout.y * PATCH + (posmod(p.y + layout.w, PATCH) if clustered_materials else mirrored_pixel(p.y + layout.w)) + (192 if live else 0)
 	return atlas_image.get_pixel(sx, sy)
 
 
@@ -205,6 +209,19 @@ func _base_for(cell: Vector2i) -> Dictionary:
 			var a := Vector2i(floori(u), floori(v))
 			var tx := smoothstep(0.32, 0.68, u - floorf(u))
 			var ty := smoothstep(0.32, 0.68, v - floorf(v))
+			if clustered_materials:
+				# Select a single broad material patch instead of blending four
+				# independently drawn grass motifs into muddy diagonal bands.
+				# The existing continuous coordinate field only selects material;
+				# all color variation comes from the authored pixel templates.
+				var nearest: Vector2i = Vector2i(floori(u + 0.5), floori(v + 0.5))
+				var g: Color = _material_pixel(nearest, p, false)
+				# A subtle one-native-pixel seam on dormant floor only.
+				if x == 0 or y == 0:
+					g = g.darkened(0.07)
+				gray.set_pixel(x, y, g)
+				living.set_pixel(x, y, _material_pixel(nearest, p, true))
+				continue
 			for state in range(2):
 				var live := state == 1
 				var c00 := _material_pixel(a, p, live)

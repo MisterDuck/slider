@@ -1,0 +1,7 @@
+# SNES Jungle v2 — hybrid procedural artwork
+
+![Native tile sample assembled from v2 assets](preview.png)
+
+The user rejected v1's repeated small foliage and diagonal floor patterns. This version uses distinct deliberately shaped banana leaves, split monstera leaves, palms, hibiscus blossoms and winding vines, assembled across larger panels with deterministic variation. Grass uses irregular filled clusters, pixel tufts and sparse flat markings; no loose stones or raised decorations on walkable floor. Blockers retain raised rock/ruin/plant silhouettes. Muted scenery is warmer and more colorful than v1, but still brightens on normal victory.
+
+Compatible atlas dimensions: materials 480×384, foliage 512×384, backdrop 256×128. Paired gray/live or muted/full layout matches the existing renderer; native 32px tiles displayed at 2×. Run `node build_pack.cjs` in this folder to regenerate all four PNG files; no dependencies. Source and generated original assets are retained. The preview is a static arrangement of actual native assets, not the Godot compositor or approved concept image. In engine, SNES v2 uses wrap sampling and discrete material selection (no four-way motif blur), a subtle dormant-only tile seam, existing organic restoration masks and diagonal hints. Classic is untouched, and old SNES v1 is preserved. Switch SNES/Classic using T/controller Y; SNES v2 is default. Runtime appearance, performance and visual approval remain pending.

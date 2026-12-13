@@ -19,9 +19,9 @@ const JungleV4 = preload("res://art/jungle/v4/jungle_polish.gd")
 const JungleFloor = preload("res://art/jungle/floor_v5/connected_renderer.gd")
 const OrganicFloor = preload("res://art/jungle/living_floor/organic_renderer.gd")
 const IntegratedScenery = preload("res://art/jungle/integrated/scenery_renderer.gd")
-const SNESMaterials: Texture2D = preload("res://art/jungle/snes_v1/materials.png")
-const SNESFoliage: Texture2D = preload("res://art/jungle/snes_v1/foliage.png")
-const SNESBackdrop: Texture2D = preload("res://art/jungle/snes_v1/backdrop.png")
+const SNESMaterials: Texture2D = preload("res://art/jungle/snes_v2/materials.png")
+const SNESFoliage: Texture2D = preload("res://art/jungle/snes_v2/foliage.png")
+const SNESBackdrop: Texture2D = preload("res://art/jungle/snes_v2/backdrop.png")
 enum JungleTheme { CLASSIC, SNES }
 const DEFAULT_JUNGLE_THEME: JungleTheme = JungleTheme.SNES
 const USE_INTEGRATED_SCENERY := true # organic wall substrate and unframed perimeter
@@ -292,7 +292,7 @@ func _reset_board() -> void:
 
 
 func _configure_jungle_theme() -> void:
-	organic_floor.set_source_atlas(SNESMaterials if jungle_theme == JungleTheme.SNES else OrganicFloor.ATLAS)
+	organic_floor.set_source_atlas(SNESMaterials if jungle_theme == JungleTheme.SNES else OrganicFloor.ATLAS, jungle_theme == JungleTheme.SNES)
 	integrated_scenery.set_source_atlas(SNESFoliage if jungle_theme == JungleTheme.SNES else IntegratedScenery.ATLAS)
 
 
