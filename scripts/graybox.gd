@@ -58,10 +58,10 @@ const LEVELS := [
 		"enemies": [{"kind": "puff", "pos": Vector2(6.5, 4.5)}], "portals": [{"cell": Vector2i(6, 9)}]},
 	{"width": 28, "walls": [Vector3i(17, 2, 3), Vector3i(20, 6, 4), Vector3i(16, 9, 3)],
 		"time": 200.0, "time_pickup": Vector2i(24, 1),
-		"enemies": [{"kind": "puff", "pos": Vector2(18.5, 4.5)}]},
+		"enemies": [{"kind": "stalker", "pos": Vector2(18.5, 4.5)}]},
 	{"width": 32, "walls": [Vector3i(16, 2, 4), Vector3i(22, 5, 5), Vector3i(17, 8, 3)],
 		"time": 240.0, "time_pickup": Vector2i(28, 4),
-		"enemies": [{"kind": "puff", "pos": Vector2(19.5, 7.5)}], "portals": [{"cell": Vector2i(22, 9)}]},
+		"enemies": [{"kind": "crawler", "pos": Vector2(19.5, 7.5), "waypoints": [Vector2(26.5, 7.5)]}], "portals": [{"cell": Vector2i(22, 9), "pool": {"wisp": 1.0}}]},
 ]
 const MENU := ["Handcrafted campaign", "Enter level code", "Generated: small", "Generated: medium", "Generated: large", "Play a seed"]
 const KEYPAD := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "DEL", "0", "PLAY"]
@@ -635,7 +635,7 @@ func _tick_projectile(delta: float) -> void:
 func _tick_enemy(delta: float) -> void:
 	if phase != Phase.PLAYING:
 		return
-	enemy_system.tick_enemies(rows, delta)
+	enemy_system.tick_enemies(rows, delta, player_pos)
 	queue_redraw()
 
 
@@ -795,8 +795,17 @@ func _draw() -> void:
 	for enemy in enemy_system.enemies:
 		var foe_center := VIEW_ORIGIN + Vector2(enemy.pos) * CELL - Vector2(camera_x, 0)
 		if viewport.has_point(foe_center):
-			# Temporary readable puff silhouette; production pixel art comes later.
-			draw_circle(foe_center, CELL * 0.25, Color("#382b50"))
+			# Temporary distinct silhouettes; production pixel art comes later.
+			match enemy.kind:
+				"stalker":
+					draw_colored_polygon(PackedVector2Array([foe_center + Vector2(0, -17), foe_center + Vector2(15, 10), foe_center + Vector2(0, 17), foe_center + Vector2(-15, 10)]), Color("#6b315f"))
+				"crawler":
+					draw_rect(Rect2(foe_center - Vector2(18, 11), Vector2(36, 22)), Color("#4f395e"))
+				"wisp":
+					draw_circle(foe_center, CELL * 0.26, Color("#8c71d4"))
+					draw_arc(foe_center, CELL * 0.29, 0.0, TAU, 16, Color("#dac8ff"), 2.0)
+				_:
+					draw_circle(foe_center, CELL * 0.25, Color("#382b50"))
 			draw_circle(foe_center + Vector2(-5, -2), 2.5, Color("#ffeca8"))
 			draw_circle(foe_center + Vector2(5, -2), 2.5, Color("#ffeca8"))
 	for shot in shots:

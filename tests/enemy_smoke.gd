@@ -57,7 +57,52 @@ func _run() -> void:
 	if not system.touches(Vector2(3.5, 3.5)) or system.hit_at(Vector2(3.5, 3.5), 0.0, 9.0, 7.0) != 2 or system.enemies.size() != 1:
 		_fail("Overlap hit must kill every touched enemy without piercing.")
 		return
-	print("PASS: puff speed, wall turns, movement bounds, portal warning/cap/resume, overlap hits")
+	var obstacle: Array[String] = ["#########", "#...#...#", "#...#...#", "#...#...#", "#.......#", "#.......#", "#########"]
+	var target := Vector2(6.5, 2.5)
+	system.reset(obstacle, [{"kind": "stalker", "pos": Vector2(2.5, 2.5)}], [])
+	var stalker: Dictionary = system.enemies[0]
+	var previous: Vector2 = stalker.pos
+	system.tick_enemies(obstacle, 0.2, target)
+	if absf(previous.distance_to(stalker.pos) - 0.6) > 0.001:
+		_fail("Stalker must move at 3 tiles/sec.")
+		return
+	for i in range(160):
+		system.tick_enemies(obstacle, 0.05, target)
+		if not Rules.can_occupy(obstacle, stalker.pos):
+			_fail("Stalker must not cross walls or blocked corners.")
+			return
+	if Vector2(stalker.pos).distance_to(target) > Enemies.CONTACT_RADIUS:
+		_fail("Stalker must find a route around the wall without line of sight.")
+		return
+	system.reset(rows, [{"kind": "crawler", "pos": Vector2(2.5, 3.5), "waypoints": [Vector2(4.5, 3.5)]}], [])
+	var crawler: Dictionary = system.enemies[0]
+	system.tick_enemies(rows, 0.4, target)
+	if Vector2(crawler.pos).distance_to(Vector2(3.5, 3.5)) > 0.001:
+		_fail("Crawler must patrol cardinally at 2.5 tiles/sec.")
+		return
+	system.tick_enemies(rows, 0.8, Vector2(1.5, 1.5))
+	if Vector2(crawler.pos).distance_to(Vector2(3.5, 3.5)) > 0.001:
+		_fail("Crawler must reverse at its waypoint rather than chase.")
+		return
+	if system.spawn_enemy(rows, {"kind": "crawler", "pos": Vector2(2.5, 3.5), "waypoints": [Vector2(3.5, 4.5)]}):
+		_fail("Crawler must reject diagonal routes.")
+		return
+	system.reset(obstacle, [{"kind": "wisp", "pos": Vector2(2.5, 2.5)}], [])
+	var wisp: Dictionary = system.enemies[0]
+	system.tick_enemies(obstacle, 1.0, target)
+	if Vector2(wisp.pos).distance_to(Vector2(4.25, 2.5)) > 0.001 or Rules.can_occupy(obstacle, wisp.pos):
+		_fail("Wisp must move directly through walls at 1.75 tiles/sec.")
+		return
+	system.tick_enemies(obstacle, 20.0, Vector2(100.0, -100.0))
+	if Vector2(wisp.pos).x >= 9.0 or Vector2(wisp.pos).y < 0.0:
+		_fail("Wisp must respect map boundaries.")
+		return
+	system.reset(rows, [], [{"cell": Vector2i(2, 2), "pool": {"wisp": 1.0, "puff": 0.0}}])
+	system.tick_portals(rows, 15.0)
+	if system.enemies.size() != 1 or system.enemies[0].kind != "wisp":
+		_fail("Portal must use its configured positive-weight enemy pool.")
+		return
+	print("PASS: puff, stalker pathfinding, crawler patrol, wisp walls, portal pools/cap, overlap hits")
 	quit(0)
 
 

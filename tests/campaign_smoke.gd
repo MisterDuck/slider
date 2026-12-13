@@ -94,7 +94,7 @@ func _run() -> void:
 	game.phase = 1
 	game._tick_enemy(0.25)
 	if game.enemy_system.enemies[0].pos == enemy_start:
-		_fail("The puff must roam during active play.")
+		_fail("The stalker must pursue during active play.")
 		return
 	game.player_pos = game.enemy_system.enemies[0].pos - Vector2(0.8, 0.0)
 	game.facing = Vector2.RIGHT
@@ -129,7 +129,7 @@ func _run() -> void:
 	game.phase = 1
 	var portal_cell: Vector2i = game.enemy_system.portals[0].cell
 	if game.rows[portal_cell.y][portal_cell.x] != "E" or game.enemy_system.enemies.size() != 1:
-		_fail("Stage three must start with one puff and a neutral portal.")
+		_fail("Stage three must start with one crawler and a neutral portal.")
 		return
 	var dirty_before: int = game.dirty_count
 	game.player_pos = Vector2(portal_cell) + Vector2(0.5, 0.5)
@@ -145,8 +145,8 @@ func _run() -> void:
 		return
 	game.phase = 1
 	game._tick_spawner(15.0)
-	if game.enemy_system.enemies.size() != 2:
-		_fail("Portal must spawn after its interval.")
+	if game.enemy_system.enemies.size() != 2 or game.enemy_system.enemies[1].kind != "wisp":
+		_fail("Portal must spawn a wisp after its interval.")
 		return
 	var spawned: Vector2 = game.enemy_system.enemies[1].pos
 	game.player_pos = spawned - Vector2(0.8, 0.0)
@@ -154,7 +154,7 @@ func _run() -> void:
 	game._fire()
 	game._tick_projectile(0.12)
 	if game.enemy_system.enemies.size() != 1:
-		_fail("A spawned puff must die in one shot.")
+		_fail("A spawned wisp must die in one shot.")
 		return
 	game._tick_spawner(15.0)
 	if game.enemy_system.enemies.size() != 2:
@@ -163,7 +163,7 @@ func _run() -> void:
 	game.player_pos = game.enemy_system.enemies[1].pos
 	game._check_contact()
 	if game.phase != 6 or game.lives != 1:
-		_fail("Contact with spawned puff must cost one life.")
+		_fail("Contact with spawned wisp must cost one life.")
 		return
 	game._unhandled_input(_key(KEY_ENTER))
 	if game.phase != 1 or game.enemy_system.enemies.size() != 1 or game.enemy_system.portals[0].remaining != 15.0 or game.remaining != game.level_time:
