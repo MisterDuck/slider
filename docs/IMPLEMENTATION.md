@@ -295,3 +295,7 @@ Wall-follow follow-up: explicit screen-coordinate right turn (-y, x) and bottom-
 
 ### Consolidated integration review and verification runner
 Reviewed current source and smoke suite. Corrected teleport arrival checks for unsupported floor and hostile shot overlap before restoration; added regression coverage. Set controlled pickup countdowns in movement/projectile/contact fixtures to avoid random-test interference. Added `tools/run_smoke.py` using standard Python library: headless import, sorted discovery, isolated Godot subprocesses, timeouts, explicit PASS and error checks, logs in `.godot/smoke-logs`; optional gameplay-only mode. Added `docs/PLAYTEST.md` manual checklist for current seven fixtures and debug keys. Actual Godot executable is unavailable here; local engine execution and user confirmation remain gate blockers. No production art, map layouts, balance constants or generated mode expansion in this review.
+
+
+### Mascot single-pose review v1
+Added three original transparent 32px east-facing poses and exact indexed source under `art/chameleon/review_v1/`. A compact, B large eye turrets, C angular eyes; green body, curled tail, tucked feet, small multicolor splash crest. Comparison at 64px and 192px on representative backgrounds. Validated 32×32 matrices and SVG pixel-run generation, no existing runtime asset changed. Review required before full 24-frame atlas; actual engine rendering and gameplay smoke results pending. No production approval claimed.
