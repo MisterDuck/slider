@@ -4,6 +4,7 @@
 **Approved core theme:** a mysterious force has stolen the world's colors. A magical green chameleon restores them, one tile at a time. Enemies try to stop him, not undo his work. Every eligible square becomes painted as the chameleon moves. Completion means no unpainted squares remain; the timer is the arcade challenge. A story villain or explanation for the timer is intentionally not locked. Game name and mascot name are TBD.
 
 ### Confirmed by discussion
+- **Initial world direction (decision 3): traditional adventure.** Begin with natural and classic fantasy environments such as forests, deserts, caves, swamps, frozen mountains, volcanoes and castles. Whimsical, modern, sci-fi and surreal worlds are deferred possibilities, not prohibited for future expansion. Exact world order, count and first environment are not yet approved.
 - **Gradual natural color restoration, without a splash (decision 2, revised):** unpainted terrain retains its original recognizable texture, shape, and material in a desaturated palette. When an eligible tile is successfully crossed, its existing pixels gradually regain their natural vibrant colors. Fade from the desaturated palette to the restored palette over a short interval, even after the player moves away. No splash, particles, paint trail, or flash accompanies tile restoration. Do not replace stone with grass, add new terrain, or change collision as a consequence of painting. Keep the before/after silhouette and material consistent; add a subtle redundant visual cue for state readability without changing terrain identity. The transition is visual only: the tile counts as restored immediately when the existing overlap rule succeeds, and the fade completes independently of further movement. Multiple tiles may fade concurrently. The rainbow paint-splash-shaped crest remains a static mascot design feature; it is not a restoration effect. Decorative elements may use matching desaturated/restored palettes when associated with paintable tiles; nonpaintable obstacles are not objectives.
 - **Permanent painting within an attempt:** once a tile is painted, it stays painted until the level is reset/restarted. No enemy, hazard, or other mechanic can remove color from an already painted tile. Enemies may threaten or obstruct the player, subject to later enemy-design decisions. The remaining unpainted count never increases during an attempt.
 - Retro arcade / Game Gear-inspired 8-bit look, not modern detailed pixel art or smooth/vector character rendering.
@@ -32,16 +33,17 @@ Use native 16×16 tiles and sprite cells; one-pixel dark outline, flat palette, 
 
 Painting is a visual response to the existing overlap rule, not a new paint trail mechanic. The gradual palette fade is visual only, not authoritative state. Initial fade duration to playtest: 0.4 seconds (proposed, not approved); use nearest-neighbor filtering and preserve the pixel grid. Pause freezes ongoing fades; restart clears them; on victory allow any remaining visual fades to finish without delaying the logical win. Recoloring or unpainting tiles is explicitly excluded from all modes. Generated levels remain on their certified ruleset until any new hazards or enemies can be verified.
 
-## 3. World concepts (proposed)
+## 3. World concepts (traditional adventure direction approved; examples proposed)
 | World | Unpainted | Painted | Obstacles / decoration |
 |---|---|---|---|
 | Forest (first slice, proposed) | Desaturated grass, flowers or stone | Same grass, flowers or stone in natural color | Stone blocks, roots, shrubs |
-| Candy | Desaturated candy/frosted cookie | Same candy/frosted cookie in vivid colors | Candy blocks |
+| Desert | Desaturated sand and sandstone | Same sand and sandstone in warm ochre/gold | Rocks, cacti, ruins |
+| Crystal caves | Desaturated stone and mineral seams | Same stone and vivid mineral seams | Boulders, stalagmites |
+| Swamp | Desaturated moss and earth | Same moss and earth in natural greens and browns | Roots, reeds, water |
 | Ice | Desaturated ice/crystalline pattern | Same ice/crystals in vivid cyan | Snowbanks, ice blocks |
 | Volcano | Desaturated volcanic stone with veins | Same stone with naturally warm colors and vivid veins | Lava gaps, obsidian |
-| Haunted | Desaturated ornate stone | Same stone in gold/lavender | Tombstones, iron gates |
-| Cyber | Desaturated circuit panels | Same panels with vivid cyan circuitry | Server blocks |
-Each world can share the same gameplay IDs and have a separate tileset. Start with forest; other worlds are ideas, not committed content. Keep seeded layout and gameplay independent of skins. Existing forest draft PNG and mockup predate decision 2 and must be revised to matching before/after materials before integration. The old paint-splash atlas and splash shown in the mockup are superseded, retained for reference only and not to be integrated.
+| Castle / ancient ruins | Desaturated patterned stone | Same stone in warm natural colors | Pillars, masonry, gates |
+Each world can share the same gameplay IDs and have a separate tileset. Forest is the current first-slice candidate, pending approval. All listed environments are ideas, not committed content or a fixed progression order. Candy, cyber, toy and other nontraditional worlds are deferred for possible later expansion. Keep seeded layout and gameplay independent of skins. Existing forest draft PNG and mockup predate decision 2 and must be revised to matching before/after materials before integration. The old paint-splash atlas and splash shown in the mockup are superseded, retained for reference only and not to be integrated.
 
 ## 4. Asset milestones
 1. **Now / draft pack**: actual 16×16 PNG atlas for 8 directions × idle/walk A/walk B; forest tile atlas; one ink enemy, crystal, pellet; legacy paint splash effect (superseded; reference only); editable pixel source; visual mockup; import instructions.
