@@ -54,10 +54,10 @@ func _run() -> void:
 	board.phase = 0 # TITLE
 	board.menu_index = 0
 	board._unhandled_input(_pad(JOY_BUTTON_DPAD_DOWN))
-	if board.menu_index != 1:
-		_fail("Controller navigation must reach generated mode.")
+	if board.menu_index != board.MENU.find("Enter level code"):
+		_fail("Controller navigation must reach the level-code menu.")
 		return
-	board.menu_index = 4 # Play a seed
+	board.menu_index = board.MENU.find("Play a seed")
 	board._unhandled_input(_key(KEY_ENTER))
 	if board.phase != 5: # SEED_ENTRY
 		_fail("The seed screen must be accessible from the title menu.")

@@ -43,9 +43,11 @@ const LEVELS := [
 		"time": 240.0, "time_pickup": Vector2i(28, 4),
 		"enemy_a": Vector2(19.5, 7.5), "enemy_b": Vector2(26.5, 7.5), "emitter": Vector2i(22, 9)},
 ]
-const MENU := ["Handcrafted campaign", "Generated: small", "Generated: medium", "Generated: large", "Play a seed"]
+const MENU := ["Handcrafted campaign", "Enter level code", "Generated: small", "Generated: medium", "Generated: large", "Play a seed"]
 const KEYPAD := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "DEL", "0", "PLAY"]
-enum Phase { TITLE, PLAYING, PAUSED, WON, LOST, SEED_ENTRY, HIT, GAME_OVER }
+const CODE_ALPHABET := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+const LEVEL_CODES := ["", "G7KM", "R5TD"] # Each code starts a fresh run at its indexed level.
+enum Phase { TITLE, PLAYING, PAUSED, WON, LOST, SEED_ENTRY, HIT, GAME_OVER, CODE_ENTRY }
 
 var phase: Phase = Phase.TITLE
 var menu_index := 0
@@ -53,6 +55,9 @@ var keypad_index := 0
 var seed_text := ""
 var seed_preset := 1
 var generation_error := ""
+var code_text := ""
+var code_index := 0
+var code_error := ""
 var preset := -1 # -1 = fixed level
 var seed := 0
 var rows: Array[String] = []
@@ -177,13 +182,13 @@ func _reset_board() -> void:
 	shot_life = 0.0
 	shot_cooldown = 0.0
 	# The spawn cell is initially clean; subsequent visits never count twice.
-	_paint_overlap()
+	_paint_overlap(false)
 
 
-func _paint_overlap() -> void:
+func _paint_overlap(award_score: bool = true) -> void:
 	var painted := Rules.paint_overlaps(rows, player_pos, clean_cells)
 	dirty_count -= painted
-	if preset < 0:
+	if preset < 0 and award_score:
 		score += painted * TILE_POINTS
 	if dirty_count == 0 and phase == Phase.PLAYING:
 		if preset < 0:
@@ -197,6 +202,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if phase == Phase.SEED_ENTRY:
 		_seed_input(event)
 		return
+	if phase == Phase.CODE_ENTRY:
+		_code_input(event)
+		return
 	if phase == Phase.PLAYING and event.is_action_pressed("fire"):
 		_fire()
 		get_viewport().set_input_as_handled()
@@ -208,11 +216,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("confirm") and not event.is_echo():
 		if phase == Phase.TITLE:
-			if menu_index == 4:
+			if menu_index == 5:
 				seed_text = ""
 				seed_preset = 1
 				keypad_index = 0
 				phase = Phase.SEED_ENTRY
+			elif menu_index == 1:
+				code_text = ""
+				code_error = ""
+				code_index = 0
+				phase = Phase.CODE_ENTRY
 			elif menu_index == 0:
 				lives = RUN_LIVES
 				score = 0
@@ -220,7 +233,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_load_campaign(0)
 				phase = Phase.PLAYING
 			else:
-				phase = Phase.PLAYING if _load_generated(menu_index - 1, randi()) else Phase.TITLE
+				phase = Phase.PLAYING if _load_generated(menu_index - 2, randi()) else Phase.TITLE
 			_update_hud()
 			queue_redraw()
 			get_viewport().set_input_as_handled()
@@ -302,6 +315,68 @@ func _seed_input(event: InputEvent) -> void:
 	if phase == Phase.TITLE:
 		queue_redraw()
 	get_viewport().set_input_as_handled()
+
+
+func _code_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_ENTER:
+			_start_code()
+			_update_hud()
+			get_viewport().set_input_as_handled()
+			return
+		if event.unicode >= 32 and event.unicode <= 126:
+			var typed := char(event.unicode).to_upper()
+			if CODE_ALPHABET.contains(typed):
+				_append_code_char(typed)
+				_update_hud()
+				get_viewport().set_input_as_handled()
+				return
+	if event.is_action_pressed("back"):
+		phase = Phase.TITLE
+		queue_redraw()
+	elif event.is_action_pressed("restart") or (event is InputEventKey and event.pressed and event.physical_keycode == KEY_DELETE):
+		code_text = code_text.left(-1)
+		code_error = ""
+	elif event.is_action_pressed("move_left"):
+		code_index = posmod(code_index - 1, CODE_ALPHABET.length() + 2)
+	elif event.is_action_pressed("move_right"):
+		code_index = posmod(code_index + 1, CODE_ALPHABET.length() + 2)
+	elif event.is_action_pressed("move_up"):
+		code_index = posmod(code_index - 6, CODE_ALPHABET.length() + 2)
+	elif event.is_action_pressed("move_down"):
+		code_index = posmod(code_index + 6, CODE_ALPHABET.length() + 2)
+	elif event.is_action_pressed("confirm"):
+		if code_index == CODE_ALPHABET.length():
+			code_text = code_text.left(-1)
+			code_error = ""
+		elif code_index == CODE_ALPHABET.length() + 1:
+			_start_code()
+		else:
+			_append_code_char(CODE_ALPHABET[code_index])
+	_update_hud()
+	get_viewport().set_input_as_handled()
+
+
+func _append_code_char(letter: String) -> void:
+	if code_text.length() < 4:
+		code_text += letter
+		code_error = ""
+
+
+func _start_code() -> void:
+	if code_text.length() != 4:
+		code_error = "Enter all four characters."
+		return
+	var level_index := LEVEL_CODES.find(code_text)
+	if level_index <= 0 or level_index >= LEVELS.size():
+		code_error = "Invalid level code."
+		return
+	lives = RUN_LIVES
+	score = 0
+	score_at_level_start = 0
+	_load_campaign(level_index)
+	phase = Phase.PLAYING
+	queue_redraw()
 
 
 func _append_digit(digit: String) -> void:
@@ -524,6 +599,13 @@ func _update_hud() -> void:
 				if i % 3 == 0:
 					hud.text += "\n"
 				hud.text += "  %s%-5s" % [">" if i == keypad_index else " ", KEYPAD[i]]
+		Phase.CODE_ENTRY:
+			hud.text = "ENTER LEVEL CODE\nType on keyboard or use D-pad / Stick + A\nDelete/R/pad X: erase    B/Backspace: menu\nCode: %s%s   %s" % [code_text, "_".repeat(4 - code_text.length()), code_error]
+			for i in CODE_ALPHABET.length() + 2:
+				if i % 6 == 0:
+					hud.text += "\n"
+				var key := "DEL" if i == CODE_ALPHABET.length() else ("PLAY" if i == CODE_ALPHABET.length() + 1 else CODE_ALPHABET[i])
+				hud.text += " %s%-5s" % [">" if i == code_index else " ", key]
 		Phase.PLAYING:
 			if preset < 0:
 				hud.text = "Level: %d/%d   Dirty: %d   Time: %d   Score: %d   Lives: %d\nMove: WASD/Stick   Fire: Space/A   Pause: Esc/Start" % [campaign_level + 1, LEVELS.size(), dirty_count, ceili(remaining), score, lives]
@@ -535,7 +617,7 @@ func _update_hud() -> void:
 			hud.text = "PAUSED   |   Esc / Start: resume   Enter / A: retry\nR / X: %s    Backspace / B: menu" % ["restart level" if preset < 0 else "new seed"]
 		Phase.WON:
 			if preset < 0:
-				hud.text = "LEVEL %d CLEAN!   Score: %d\nEnter / A: %s     Backspace / B: menu" % [campaign_level + 1, score, "next level" if campaign_level + 1 < LEVELS.size() else "finish campaign"]
+				hud.text = "LEVEL %d CLEAN!   Score: %d\n%s   Enter / A: %s     B: menu" % [campaign_level + 1, score, "Next level code: " + LEVEL_CODES[campaign_level + 1] if campaign_level + 1 < LEVELS.size() else "Campaign complete!", "next level" if campaign_level + 1 < LEVELS.size() else "finish campaign"]
 			else:
 				hud.text = "ALL TILES CLEAN!   Seed: %d v%d   |   Enter / A: retry\nR / X: new seed    Backspace / B: menu" % [seed, Generator.VERSION]
 		Phase.LOST:
@@ -548,7 +630,7 @@ func _update_hud() -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, Vector2(960, 720)), Color("#101c26"))
-	if phase == Phase.TITLE or phase == Phase.SEED_ENTRY:
+	if phase == Phase.TITLE or phase == Phase.SEED_ENTRY or phase == Phase.CODE_ENTRY:
 		return
 	var viewport := Rect2(VIEW_ORIGIN, Vector2.ONE * VIEW_CELLS * CELL)
 	var camera_x := _camera_x()

@@ -23,7 +23,7 @@ func _run() -> void:
 		var route: Array[Vector2i] = []
 		var visited: Dictionary = {}
 		_build_route(game.rows, game.player, visited, route)
-		var expected_score: int = game.score_at_level_start + (game.dirty_count + 1) * game.TILE_POINTS
+		var expected_score: int = game.score_at_level_start + game.dirty_count * game.TILE_POINTS
 		if game.rows.size() != game.VIEW_CELLS or game.rows[0].length() <= game.VIEW_CELLS:
 			_fail("Campaign stages must be wide and fit the fixed-height viewport.")
 			return
@@ -53,12 +53,12 @@ func _run() -> void:
 	game._move(Vector2.RIGHT, 1.0)
 	game._move(Vector2.LEFT, 1.0)
 	game._move(Vector2.RIGHT, 1.0)
-	if game.score != 2 * game.TILE_POINTS:
+	if game.score != game.TILE_POINTS:
 		_fail("Restoring a tile must score once; repeated crossing must not farm points.")
 		return
 	game.phase = 3 # WON
 	game._unhandled_input(_key(KEY_ENTER))
-	if game.campaign_level != 1 or game.phase != 1 or game.score != 3 * game.TILE_POINTS or not game.enemy_active:
+	if game.campaign_level != 1 or game.phase != 1 or game.score != game.TILE_POINTS or not game.enemy_active:
 		_fail("Winning level one must advance with score intact.")
 		return
 	var enemy_start: Vector2 = game.enemy_pos
@@ -79,7 +79,7 @@ func _run() -> void:
 		_fail("Space must fire in active campaign gameplay instead of confirming a menu.")
 		return
 	game._tick_projectile(0.12)
-	if game.enemy_active or game.score != 3 * game.TILE_POINTS + 50:
+	if game.enemy_active or game.score != game.TILE_POINTS + 50:
 		_fail("A projectile should defeat the enemy and award points.")
 		return
 	game._reset_board()
@@ -90,7 +90,7 @@ func _run() -> void:
 		_fail("Contact must cost one life and end the attempt.")
 		return
 	game._unhandled_input(_key(KEY_ENTER))
-	if game.phase != 1 or game.campaign_level != 1 or game.score != 3 * game.TILE_POINTS or not game.enemy_active:
+	if game.phase != 1 or game.campaign_level != 1 or game.score != game.TILE_POINTS or not game.enemy_active:
 		_fail("Retry must restore the current stage and its starting score.")
 		return
 	game.remaining = 5.0
