@@ -9,3 +9,7 @@ Follow-up organic edge pass: substrate contact shadows now vary along continuous
 No map, collision, objective count, timer, movement, HUD, player art or restoration-rule changes. Blocked cells remain blocked even if their outer shading resembles floor. Review collision clarity and local performance; the new textures are cached by cell, neighboring fade and scenery state.
 
 Set USE_INTEGRATED_SCENERY false in scripts/graybox.gd to compare the previous appearance. After Godot imports the atlas, run tests/jungle_integrated_smoke.gd and previous smoke tests. Runtime compile/import, tests and in-game appearance remain unverified; no Godot executable available during authoring.
+
+
+### Contact-shadow and perimeter compositing follow-up
+Interior blocker contact shadows now derive from existing foliage alpha, cache once per atlas origin, and fade at tile edges. This adds depth without extending the obstacle footprint or changing adjacent floor. True exterior alpha is applied once after ground and foliage composition; overlapping opaque art no longer increases perimeter opacity. No new assets or gameplay changes. Toggle USE_CONTACT_SHADOWS to compare the previous blocker shading. Added alpha and shadow-bound regression assertions. Godot execution and visual review are pending.

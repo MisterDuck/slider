@@ -7,6 +7,8 @@ const ATLAS: Texture2D = preload("res://art/jungle/integrated/foliage.png")
 const DIRS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 var atlas_image: Image
 var cache: Dictionary = {}
+var contact_shadow_cache: Dictionary = {}
+const USE_CONTACT_SHADOWS := true # artwork-derived shading; reversible visual-only pass
 const SIDE_BLEND_PIXELS := 9 # maximum substrate blend extent; partial updates depend on this
 const USE_ORGANIC_SCENERY_EDGES := true # false restores the previous straight falloff
 
@@ -91,6 +93,29 @@ static func substrate(gray: Color, live: Color, states: Array[int], pixel: Vecto
 	return body
 
 
+# Derive a small downward contact shadow from the foliage silhouette, once
+# per source tile. Fade it out at tile borders to avoid clipped shadow seams.
+func contact_shadow_for(origin: Vector2i) -> PackedFloat32Array:
+	if contact_shadow_cache.has(origin):
+		return contact_shadow_cache[origin]
+	if atlas_image == null:
+		atlas_image = ATLAS.get_image()
+	var mask := PackedFloat32Array()
+	mask.resize(32 * 32)
+	for y in range(32):
+		for x in range(32):
+			var p := Vector2i(x, y)
+			var coverage := 0.0
+			for offset in [Vector2i(-1, -1), Vector2i(0, -2), Vector2i(1, -1)]:
+				var sample: Vector2i = p + offset
+				if sample.x >= 0 and sample.x < 32 and sample.y >= 0 and sample.y < 32:
+					coverage += atlas_image.get_pixelv(origin + sample).a / 3.0
+			var edge := float(mini(mini(x, 31 - x), mini(y, 31 - y)))
+			mask[y * 32 + x] = coverage * smoothstep(0.0, 3.0, edge) * 0.23
+	contact_shadow_cache[origin] = mask
+	return mask
+
+
 func texture_for(organic: Organic, rows: Array[String], fades: Dictionary, cell: Vector2i, scenery_fade: float) -> Texture2D:
 	var origin := art_origin(rows, cell)
 	var sides := side_states(rows, fades, cell)
@@ -122,6 +147,9 @@ func texture_for(organic: Organic, rows: Array[String], fades: Dictionary, cell:
 	if not partial:
 		img = Image.create(32, 32, false, Image.FORMAT_RGBA8)
 	var scenery := float(scenery_step) / 8.0
+	var shadow := PackedFloat32Array()
+	if USE_CONTACT_SHADOWS and not V3.is_boundary(rows, cell):
+		shadow = contact_shadow_for(origin)
 	for y in range(32):
 		for x in range(32):
 			# A neighboring fade affects only its own nine-pixel edge strip.
@@ -135,8 +163,19 @@ func texture_for(organic: Organic, rows: Array[String], fades: Dictionary, cell:
 			var a := atlas_image.get_pixel(origin.x + x, origin.y + y)
 			var b := atlas_image.get_pixel(origin.x + x, origin.y + y + 32)
 			var plant := a.lerp(b, scenery)
-			plant.a *= outer_alpha(sides, pixel, cell)
-			img.set_pixel(x, y, color.blend(plant))
+			if not shadow.is_empty():
+				var light := 1.0 - shadow[y * 32 + x]
+				color.r *= light
+				color.g *= light
+				color.b *= light
+			# Composite opaque ground and plants first; apply the exterior
+			# mask once to the combined result. Two separately faded layers
+			# make dense foliage more opaque than the intended silhouette.
+			var boundary_alpha := color.a
+			color.a = 1.0
+			var combined := color.blend(plant)
+			combined.a = boundary_alpha
+			img.set_pixel(x, y, combined)
 	var tex := ImageTexture.create_from_image(img)
 	cache[cell] = {"key": key, "texture": tex, "image": img}
 	return tex

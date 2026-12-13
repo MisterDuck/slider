@@ -203,3 +203,8 @@ After the user reported scrolling hitches, initial viewport texture warming, tim
 ### Integrated scenery edge follow-up
 
 User requested continued blocker and perimeter refinement plus persistent repository handoff. Added world-coordinate irregular contact-shadow falloff and soft true outer-edge silhouette; kept foliage atlas, corner sources and gameplay unchanged. Side effects remain bounded to nine native pixels, preserving the incremental compositor. Added seam and extent assertions to the integrated smoke test. Godot import, tests, screenshots and frame timing still pending. See [CURRENT_STATUS.md](CURRENT_STATUS.md) for active handoff.
+
+
+### Jungle contact-shadow and perimeter compositing follow-up
+
+Added cached, artwork-derived interior blocker contact shadows (up to 23% shading, fading to zero at cell edges). Corrected true perimeter compositing to apply the exterior alpha once after combining ground and foliage. This is a reversible visual refinement, not a collision or asset change. Added regression checks for perimeter alpha and shadow bounds; existing incremental-vs-full comparison remains in place. Godot executable unavailable; runtime tests and visual/performance review pending. Updated CURRENT_STATUS.md.

@@ -69,6 +69,29 @@ func _run() -> void:
 		if Art.outer_alpha(outside, Vector2i(8, y), cell) != 1.0:
 			_fail("Perimeter fade must remain within eight native pixels.")
 			return
+	# The final wall alpha must equal the exterior silhouette, not the union
+	# of two independently faded layers.
+	var boundary_cell := Vector2i(0, 0)
+	var boundary_states := Art.side_states(rows, {}, boundary_cell)
+	var boundary_image := renderer.texture_for(organic, rows, {}, boundary_cell, 0.0).get_image()
+	for y in range(32):
+		for x in range(32):
+			var expected := Art.outer_alpha(boundary_states, Vector2i(x, y), boundary_cell)
+			if absf(boundary_image.get_pixel(x, y).a - expected) > 0.004:
+				_fail("Composite perimeter alpha must follow the single exterior mask.")
+				return
+	var shadow := renderer.contact_shadow_for(Art.art_origin(rows, cell))
+	var has_shadow := false
+	for y in range(32):
+		for x in range(32):
+			var shade := shadow[y * 32 + x]
+			has_shadow = has_shadow or shade > 0.01
+			if shade < 0.0 or shade > 0.231 or ((x == 0 or x == 31 or y == 0 or y == 31) and shade != 0.0):
+				_fail("Contact shadows must be bounded and fade at cell edges.")
+				return
+	if not has_shadow:
+		_fail("Expected artwork-derived contact shading.")
+		return
 	print("PASS: integrated scenery atlas, floor matching, shadow core and true outer edge")
 	quit(0)
 
