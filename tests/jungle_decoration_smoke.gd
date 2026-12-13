@@ -8,29 +8,24 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var rows: Array[String] = ["######", "#....#", "#.##.#", "#....#", "######"]
-	var counts: Dictionary = {}
-	for kind in Decor.FLOOR_KINDS:
-		counts[kind] = 0
+	var counts: Array[int] = [0, 0, 0, 0, 0]
 	var varied := false
 	for y in range(100):
 		for x in range(100):
-			var cell := Vector2i(x, y)
-			var kind: int = Decor.floor_kind(cell, 43)
-			if (kind != -1 and kind not in Decor.FLOOR_KINDS) or kind != Decor.floor_kind(cell, 43):
-				_fail("Floor decoration must be stable and flat only.")
+			var anchor := Vector2i(x, y)
+			var kind: int = Decor.floor_patch_kind(anchor, 43)
+			if kind < -1 or kind > 4 or kind != Decor.floor_patch_kind(anchor, 43):
+				_fail("Patch selection must be stable and flat only.")
 				return
 			if kind >= 0:
-				counts[kind] = int(counts[kind]) + 1
-			if kind != Decor.floor_kind(cell, 44):
+				counts[kind] += 1
+			if kind != Decor.floor_patch_kind(anchor, 44):
 				varied = true
-	if not varied or counts.values().min() <= 0:
-		_fail("Different visual seeds must provide variation.")
-		return
 	var decorated_count: int = 0
-	for count in counts.values():
-		decorated_count += int(count)
-	if decorated_count < 7400 or decorated_count > 8200:
-		_fail("Cluster-anchor density should be near 78 percent.")
+	for count in counts:
+		decorated_count += count
+	if not varied or counts.min() <= 0 or decorated_count < 6600 or decorated_count > 7400:
+		_fail("All patch types must occur at roughly 70 percent anchor occupancy.")
 		return
 	for y in range(rows.size()):
 		for x in range(rows[y].length()):
@@ -70,32 +65,46 @@ func _run() -> void:
 	if lengths.size() != 3 or orientations.size() != 2:
 		_fail("Must generate both orientations and every length.")
 		return
-	# Test shared stamp geometry across world-cell seams and actual
-	# source pixels on both sides of at least one seam, not just metadata.
+	# Validate actual full patch art, shared world coordinates, and
+	# visible pixels on both sides of horizontal and vertical seams.
 	var art := Decor.new()
-	var crossing := false
+	for kind in range(5):
+		for variant in range(4):
+			var image: Image = art.floor_patch_image(kind, variant)
+			if image.get_size() != Decor.PATCH_SIZES[variant]:
+				_fail("Incorrect patch dimensions.")
+				return
+			var half := Vector2i(image.get_width() >> 1, image.get_height() >> 1)
+			for q in range(4):
+				var origin := Vector2i(half.x if (q & 1) != 0 else 0, half.y if (q & 2) != 0 else 0)
+				if not image.get_region(Rect2i(origin, half)).get_used_rect().has_area():
+					_fail("Every patch must cover all four quadrants.")
+					return
+	var crossings: Array[bool] = [false, false]
 	for y in range(-2, 8):
 		for x in range(-2, 8):
 			var cell := Vector2i(x, y)
-			var left: Array[Dictionary] = Decor.floor_stamps(cell, 43)
-			var right: Array[Dictionary] = Decor.floor_stamps(cell + Vector2i.RIGHT, 43)
-			var split: int = (x + 1) * 32
-			for stamp in left:
-				var rect: Rect2i = stamp["rect"]
-				if rect.position.x >= split or rect.end.x <= split:
-					continue
-				if stamp not in right:
-					_fail("A crossing stamp must be shared by both tiles.")
-					return
-				var img_a := Image.create(32, 32, false, Image.FORMAT_RGBA8)
-				var img_b := Image.create(32, 32, false, Image.FORMAT_RGBA8)
-				var single: Array[Dictionary] = [stamp]
-				art.stamp_floor_cluster(img_a, cell, single)
-				art.stamp_floor_cluster(img_b, cell + Vector2i.RIGHT, single)
-				if img_a.get_used_rect().has_area() and img_b.get_used_rect().has_area():
-					crossing = true
-	if not crossing:
-		_fail("Expected actual visible flat artwork crossing a cell boundary.")
+			var here: Array[Dictionary] = Decor.floor_patches(cell, 43)
+			for axis in range(2):
+				var direction: Vector2i = Vector2i.RIGHT if axis == 0 else Vector2i.DOWN
+				var there: Array[Dictionary] = Decor.floor_patches(cell + direction, 43)
+				var neighbor_rect := Rect2i((cell + direction) * 32, Vector2i(32, 32))
+				for patch in here:
+					var rect: Rect2i = patch["rect"]
+					if not rect.intersects(neighbor_rect):
+						continue
+					if patch not in there:
+						_fail("Both tiles must sample the same patch rectangle.")
+						return
+					var img_a := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+					var img_b := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+					var single: Array[Dictionary] = [patch]
+					art.stamp_floor_patches(img_a, cell, single)
+					art.stamp_floor_patches(img_b, cell + direction, single)
+					if img_a.get_used_rect().has_area() and img_b.get_used_rect().has_area():
+						crossings[axis] = true
+	if not crossings[0] or not crossings[1]:
+		_fail("Expected visible multi-tile patches in both axes.")
 		return
 	# Confirm the new vine sprites have visible contiguous pixels at seams.
 	for length in range(2, 5):
@@ -166,7 +175,7 @@ func _run() -> void:
 	if game.clean_cells != clean or game.player_pos != pos or game.remaining != time or game.lives != lives or game.dirty_count != dirty:
 		_fail("Art changes must leave attempt untouched.")
 		return
-	print("PASS: independent underlay, shared world-space floor clusters, actual connected vine pixels and no gameplay changes")
+	print("PASS: independent underlay, multi-tile floor patches, connected vine pixels and unchanged gameplay")
 	quit(0)
 
 

@@ -2,22 +2,23 @@ extends RefCounted
 ## Purely visual deterministic placement. Never reads or consumes gameplay RNG.
 const ATLAS: Texture2D = preload("res://art/jungle/layered_v1/decorations.png")
 const VINE_ATLAS: Texture2D = preload("res://art/jungle/layered_v1/vine_runs.png")
-const FLOWER_KINDS: Array[int] = [0, 1, 2, 11, 12]
-const FLOOR_KINDS: Array[int] = [0, 1, 2, 3, 8, 9, 10, 11, 12, 13]
-const FLOWER_PERCENT := 32
-const LITTER_PERCENT := 10
-const PEBBLE_PERCENT := 26
-const CLOVER_PERCENT := 10
+const PATCH_ATLAS: Texture2D = preload("res://art/jungle/layered_v1/floor_patches.png")
+const PATCH_SPACING := 80
+const PATCH_SIZES: Array[Vector2i] = [Vector2i(64, 64), Vector2i(64, 64), Vector2i(96, 64), Vector2i(64, 96)]
+const FLOWER_PERCENT := 25
+const PEBBLE_PERCENT := 18
+const CLOVER_PERCENT := 12
+const LITTER_PERCENT := 5
+const MIXED_PERCENT := 10
 const LONG_VINE_PERCENT := 85
-const PATCH_SIZE := 64
-const STAMP_SIZE := 16
-const PATCH_OFFSETS: Array[Vector2i] = [Vector2i(-20, -11), Vector2i(-6, 5), Vector2i(9, -13), Vector2i(20, 9), Vector2i(-11, 22)]
 const ROCK_PERCENT := 24
 const VINE_PERCENT := 30
 var atlas_image: Image
 var sprites: Dictionary = {}
 var vine_image: Image
 var vine_sprites: Dictionary = {}
+var patch_atlas_image: Image
+var patch_images: Dictionary = {}
 
 
 static func roll(cell: Vector2i, art_seed: int, salt: int, limit: int) -> int:
@@ -30,19 +31,22 @@ static func roll(cell: Vector2i, art_seed: int, salt: int, limit: int) -> int:
 	return posmod(value, limit)
 
 
-static func floor_kind(cell: Vector2i, art_seed: int) -> int:
-	var chance: int = roll(cell, art_seed, 11, 100)
+static func floor_patch_kind(anchor: Vector2i, art_seed: int) -> int:
+	var chance: int = roll(anchor, art_seed, 101, 100)
 	if chance < FLOWER_PERCENT:
-		return FLOWER_KINDS[roll(cell, art_seed, 12, FLOWER_KINDS.size())]
+		return 0
 	chance -= FLOWER_PERCENT
+	if chance < PEBBLE_PERCENT:
+		return 1
+	chance -= PEBBLE_PERCENT
+	if chance < CLOVER_PERCENT:
+		return 2
+	chance -= CLOVER_PERCENT
 	if chance < LITTER_PERCENT:
 		return 3
 	chance -= LITTER_PERCENT
-	if chance < PEBBLE_PERCENT:
-		return 8 + roll(cell, art_seed, 13, 3)
-	chance -= PEBBLE_PERCENT
-	if chance < CLOVER_PERCENT:
-		return 13
+	if chance < MIXED_PERCENT:
+		return 4
 	return -1
 
 
@@ -96,7 +100,9 @@ static func vine_segment(rows: Array[String], cell: Vector2i, art_seed: int) -> 
 	while total - offset >= 2:
 		var remaining: int = total - offset
 		var anchor: Vector2i = start + axis * offset
-		var length: int = mini(remaining, 2 + roll(anchor, art_seed, 41 + int(vertical), 3))
+		var weight: int = roll(anchor, art_seed, 41 + int(vertical), 100)
+		var preferred: int = 2 if weight < 20 else (3 if weight < 55 else 4)
+		var length: int = mini(remaining, preferred)
 		# Never strand a singleton at the end of a long eligible run.
 		if remaining - length == 1:
 			length += 1 if length < 4 else -1
@@ -141,45 +147,51 @@ func sprite(kind: int, live: bool) -> Image:
 	return img
 
 
-static func floor_stamps(cell: Vector2i, art_seed: int) -> Array[Dictionary]:
-	# Shared 64px world patches, not one motif per tile. Each anchor
-	# generates the same cluster regardless of requested tile or camera.
+static func floor_patches(cell: Vector2i, art_seed: int) -> Array[Dictionary]:
+	# Each world anchor owns a complete irregular patch image. Neighbors
+	# intersect the same rectangle, never generate their own decorations.
 	var result: Array[Dictionary] = []
 	var tile := Rect2i(cell * 32, Vector2i(32, 32))
-	var region := Vector2i(floori(float(tile.position.x) / PATCH_SIZE), floori(float(tile.position.y) / PATCH_SIZE))
+	var region := Vector2i(floori(float(tile.position.x) / PATCH_SPACING), floori(float(tile.position.y) / PATCH_SPACING))
 	for by in range(region.y - 1, region.y + 2):
 		for bx in range(region.x - 1, region.x + 2):
 			var anchor := Vector2i(bx, by)
-			var kind: int = floor_kind(anchor, art_seed)
+			var kind: int = floor_patch_kind(anchor, art_seed)
 			if kind < 0:
 				continue
-			var center := anchor * PATCH_SIZE + Vector2i(32, 32)
-			center += Vector2i(roll(anchor, art_seed, 51, 21) - 10, roll(anchor, art_seed, 52, 21) - 10)
-			var count: int = 3 + roll(anchor, art_seed, 53, 3)
-			for i in range(count):
-				var offset: Vector2i = PATCH_OFFSETS[i]
-				offset += Vector2i(roll(anchor, art_seed, 61 + i, 11) - 5, roll(anchor, art_seed, 71 + i, 11) - 5)
-				# Similar motifs cluster, with occasional mixed flat details.
-				var stamp_kind: int = kind
-				if i > 0 and roll(anchor, art_seed, 81 + i, 100) < 25:
-					stamp_kind = FLOOR_KINDS[roll(anchor, art_seed, 91 + i, FLOOR_KINDS.size())]
-				var rect := Rect2i(center + offset - Vector2i(8, 8), Vector2i(STAMP_SIZE, STAMP_SIZE))
-				if rect.intersects(tile):
-					result.append({"kind": stamp_kind, "rect": rect, "anchor": anchor, "index": i})
+			var shape_roll: int = roll(anchor, art_seed, 102, 100)
+			var variant: int = 0 if shape_roll < 30 else (1 if shape_roll < 60 else (2 if shape_roll < 80 else 3))
+			var size: Vector2i = PATCH_SIZES[variant]
+			var center: Vector2i = anchor * PATCH_SPACING + Vector2i(40, 40)
+			center += Vector2i(roll(anchor, art_seed, 103, 21) - 10, roll(anchor, art_seed, 104, 21) - 10)
+			var half := Vector2i(size.x >> 1, size.y >> 1)
+			var rect := Rect2i(center - half, size)
+			if rect.intersects(tile):
+				result.append({"kind": kind, "variant": variant, "rect": rect, "anchor": anchor})
 	return result
 
 
-func stamp_floor_cluster(target: Image, cell: Vector2i, stamps: Array[Dictionary]) -> void:
-	# Intersect a continuous world-space stamp with the requested tile.
-	# Neighbor tiles sample the identical source pixels, not new motifs.
+func floor_patch_image(kind: int, variant: int) -> Image:
+	# Twenty immutable source images, shared by every world anchor.
+	var key: int = kind * 4 + variant
+	if patch_images.has(key):
+		return patch_images[key]
+	if patch_atlas_image == null:
+		patch_atlas_image = PATCH_ATLAS.get_image()
+		patch_atlas_image.convert(Image.FORMAT_RGBA8)
+	var img: Image = patch_atlas_image.get_region(Rect2i(Vector2i(kind * 96, variant * 96), PATCH_SIZES[variant]))
+	patch_images[key] = img
+	return img
+
+
+func stamp_floor_patches(target: Image, cell: Vector2i, patches: Array[Dictionary]) -> void:
 	var tile := Rect2i(cell * 32, Vector2i(32, 32))
-	for stamp in stamps:
-		var kind: int = int(stamp["kind"])
-		if kind not in FLOOR_KINDS:
-			continue
-		var rect: Rect2i = stamp["rect"]
+	for patch in patches:
+		var kind: int = int(patch["kind"])
+		var variant: int = int(patch["variant"])
+		var rect: Rect2i = patch["rect"]
 		var overlap := rect.intersection(tile)
 		if not overlap.has_area():
 			continue
-		var src := Rect2i(Vector2i(8, 8) + overlap.position - rect.position, overlap.size)
-		target.blend_rect(sprite(kind, true), src, overlap.position - tile.position)
+		var src := Rect2i(overlap.position - rect.position, overlap.size)
+		target.blend_rect(floor_patch_image(kind, variant), src, overlap.position - tile.position)

@@ -73,3 +73,5 @@ Layered is now selected on launch. T/Y cycles through Classic and SNES V2 before
 
 ### Layered default and expanded decoration set
 Layered is now the provisional default on launch. T/Y cycles Layered → Classic → SNES V2 → Layered. New flat circular pebble markings, clover, pink/white flowers, and continuous 2–4 tile vines on existing walls. U hides decorations and I reshuffles them. No new collision or gameplay rules. Runtime review pending.
+
+Layered floor decoration now uses coherent multi-tile patch overlays rather than tile-local stamps. Existing U/I controls toggle and reshuffle patches; T/Y preserves all three themes. See the Layered art guide for current anchor probabilities and vine lengths.
