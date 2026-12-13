@@ -89,8 +89,9 @@ func _run() -> void:
 					return
 				var img_a := Image.create(32, 32, false, Image.FORMAT_RGBA8)
 				var img_b := Image.create(32, 32, false, Image.FORMAT_RGBA8)
-				art.stamp_floor_cluster(img_a, cell, [stamp])
-				art.stamp_floor_cluster(img_b, cell + Vector2i.RIGHT, [stamp])
+				var single: Array[Dictionary] = [stamp]
+				art.stamp_floor_cluster(img_a, cell, single)
+				art.stamp_floor_cluster(img_b, cell + Vector2i.RIGHT, single)
 				if img_a.get_used_rect().has_area() and img_b.get_used_rect().has_area():
 					crossing = true
 	if not crossing:

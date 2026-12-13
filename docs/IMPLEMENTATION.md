@@ -339,3 +339,5 @@ User screenshot reported sparse appearance. Increased floor decoration occupancy
 
 ### World-space decoration continuity
 User reported remaining single-tile appearance. Floor decorations now share deterministic 64px world-space cluster anchors, 3–5 jittered motifs with occasional mixed variants and exact source intersection across tile boundaries. 78% anchor occupancy replaces individual tile occupancy. Existing restoration masks determine visible portion; no raised floor obstacles. Continuous wall vines use 85% group placement and more distinct stems. Regression verifies shared stamp coordinates, actual visible pixels on both sides of a seam and connected vine edges in both orientations. Native asset generation only, no Godot execution.
+
+Static seam follow-up: exact generator raster and independent world-anchor arithmetic verified 68 shared stamp rectangles, 47 actual visible crossings, 24 horizontal source vine seams (both scenery states), zero mismatches. Rotation preserves seams by construction. Corner-bleed hints use undecorated Layered substrate so decor only appears with normal restoration. Godot not executed.

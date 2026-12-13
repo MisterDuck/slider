@@ -329,7 +329,7 @@ func _corner_bleed_for(cell: Vector2i, base: Dictionary, corner: int) -> Texture
 	if corner_bleed_cache.has(key):
 		return corner_bleed_cache[key]
 	var origin := corner_bleed_origin(corner)
-	var living: Image = base["image"]
+	var living: Image = base["underlay"] if layered_materials else base["image"]
 	var img := Image.create(BLEED_SIZE, BLEED_SIZE, false, Image.FORMAT_RGBA8)
 	for y in range(BLEED_SIZE):
 		for x in range(BLEED_SIZE):
