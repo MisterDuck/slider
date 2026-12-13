@@ -17,6 +17,35 @@ func _run() -> void:
 	if Art.mask_alpha(center, Vector2i(0, 16), key) > 0.01 or Art.mask_alpha(center, Vector2i(16, 16), key) < 0.99:
 		_fail("Isolated cell must have a colored center and irregular gray margin.")
 		return
+	# Check all four diagonal-only joins, gradual closure and untouched
+	# side midpoints. The opposite cell must meet at the same corner.
+	for i in range(4, 8):
+		var direction := Art.DIRS[i]
+		var diagonal := center + direction
+		var corner := Vector2i(0 if direction.x < 0 else 31, 0 if direction.y < 0 else 31)
+		var opposite := Vector2i(31, 31) - corner
+		var midpoint := Vector2i(corner.x, 16)
+		var isolated := Art.mask_alpha(center, corner, key)
+		clean[diagonal] = true
+		fades[diagonal] = 0.5
+		var partial := Art.mask_alpha(center, corner, Art.join_key(rows, clean, fades, center))
+		fades[diagonal] = 1.0
+		var diagonal_key := Art.join_key(rows, clean, fades, center)
+		if partial <= isolated or Art.mask_alpha(center, corner, diagonal_key) < 0.99:
+			_fail("Diagonal corner must fill gradually and connect at full restoration.")
+			return
+		if Art.mask_alpha(diagonal, opposite, Art.join_key(rows, clean, fades, diagonal)) < 0.99:
+			_fail("Both diagonal floor corners must connect.")
+			return
+		if Art.mask_alpha(center, midpoint, diagonal_key) != Art.mask_alpha(center, midpoint, key):
+			_fail("Diagonal bridge must not change the unrelated side midpoint.")
+			return
+		clean.erase(diagonal)
+		fades.erase(diagonal)
+	var wall_rows: Array[String] = ["#####", "#...#", "#...#", "#..##", "#####"]
+	if Art.mask_alpha(center, Vector2i(31, 31), Art.join_key(wall_rows, clean, fades, center)) > 0.01:
+		_fail("Diagonal wall must not create a floor restoration bridge.")
+		return
 	var right := center + Vector2i.RIGHT
 	clean[right] = true
 	fades[right] = 1.0
@@ -65,7 +94,7 @@ func _run() -> void:
 		_fail("Fully joined cell should reuse its unmasked live texture.")
 		return
 	# Compare the optimized mask against the original per-pixel formula.
-	for sample_key in [0, 1, 2, 3, 255, 21845, 43690, 65534]:
+	for sample_key in [0, 1, 2, 3, 255, 768, 3072, 12288, 49152, 21845, 43690, 65534]:
 		var masked := renderer._masked_for(center, base, sample_key).get_image()
 		for y in range(32):
 			for x in range(32):

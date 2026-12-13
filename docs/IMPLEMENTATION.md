@@ -208,3 +208,8 @@ User requested continued blocker and perimeter refinement plus persistent reposi
 ### Jungle contact-shadow and perimeter compositing follow-up
 
 Added cached, artwork-derived interior blocker contact shadows (up to 23% shading, fading to zero at cell edges). Corrected true perimeter compositing to apply the exterior alpha once after combining ground and foliage. This is a reversible visual refinement, not a collision or asset change. Added regression checks for perimeter alpha and shadow bounds; existing incremental-vs-full comparison remains in place. Godot executable unavailable; runtime tests and visual/performance review pending. Updated CURRENT_STATUS.md.
+
+
+### Diagonal floor restoration join follow-up
+
+User confirmed performance is good in-game and provided a screenshot showing weak diagonal floor connections. Added tapered corner bridges using existing quantized diagonal fade levels, without coloring untouched tiles. Diagonal non-floor neighbors cannot create new bridges; original concave-notch closure and orthogonal joins retained. Added regression checks for all four diagonal directions, gradual fade, opposite-corner matching, unchanged side midpoints and no diagonal wall bridge. Godot tests and visual confirmation pending. Updated CURRENT_STATUS.md.

@@ -16,16 +16,18 @@ Jungle theme polish and smooth horizontal scrolling in the Godot prototype. User
 ## Committed implementation
 - Organic floor renderer: continuous world-space materials, neighbor-aware masks, cached per-cell base and edge textures.
 - Jungle V6: revised floor/edge palette and dedicated corner sprites. Integrated scenery uses the same ground beneath existing foliage, stones, roots and borders, with dark cores and blended neighboring floor edges.
-- Performance phase 1 (0baf0ee): prewarm initial viewport plus one column, generate remaining columns on a soft 2.5ms per-frame budget, skip offscreen columns during drawing. User observed stutter moving right into unseen tiles before this change; outcome unmeasured.
+- Performance phase 1 (0baf0ee): prewarm initial viewport plus one column, generate remaining columns on a soft 2.5ms per-frame budget, skip offscreen columns during drawing. User observed stutter moving right into unseen tiles before this change; user subsequently confirmed performance is good (qualitative, no measured FPS).
 - Performance phase 2 (55c21f2): skip opaque center of floor masks; retain CPU grayscale source images to avoid GPU readback; recompose only changed wall-edge strips when adjacent fade steps change. Added pixel-regression tests. No measured FPS claim.
 - Previous scenery pass (950c60c): continuous world-coordinate irregular contact-shadow falloff and soft outer perimeter edges. Existing foliage art, corner sources and collision unchanged. Reversible using USE_ORGANIC_SCENERY_EDGES in art/jungle/integrated/scenery_renderer.gd.
 
 - Latest scenery pass: cached artwork-derived contact shadows under interior blockers and single-mask perimeter compositing. Shadow shading fades at cell edges, no new assets or footprint changes. USE_CONTACT_SHADOWS toggles the new shading. Added perimeter alpha and shadow-bound regression assertions; unexecuted.
 
+- Latest floor pass: user screenshot showed restored tiles touching diagonally remained visually disconnected. Added tapered corner bridges for restored diagonal floor neighbors, with fade-aware strength and no spill into unactivated tiles. Retained orthogonal joins, concave corner notches, texture caching and logical collision/painting. Added all-four-directions regression assertions; Godot run and user visual confirmation pending.
+
 ## Verification / next action
 Godot executable and local working tree were unavailable to the chat agent. Changes are committed to main, not locally runtime-tested. Pull, import, run the existing smoke scripts, and review actual gameplay before further art changes. In particular:
-1. Move continuously right across a previously unseen area, then revisit it; compare FPS/frame times, including when several tiles restore and at victory. Check other directions and campaign/generated maps. Warmup budget is soft, not a guaranteed cap.
-2. Review interior blockers, both ends of the world, corners and borders, grey/partially restored/fully restored transitions. Verify no obscured walkable space, clipping at actual corners, or visual seams.
+1. User confirmed scrolling performance is good. Recheck after the diagonal patch: compare frame times including when several tiles restore and at victory. Check other directions and campaign/generated maps. Warmup budget is soft, not a guaranteed cap.
+2. First review diagonal-only joins in all four directions, then interior blockers, both ends of the world, corners and borders, grey/partially restored/fully restored transitions. Verify no obscured walkable space, clipping at actual corners, or visual seams.
 3. Run all existing gameplay and jungle tests; especially jungle_organic_floor_smoke.gd and jungle_integrated_smoke.gd. These contain pixel-reference, edge-continuity, perimeter-alpha and shadow-bound assertions, but have not been executed.
 4. If performance remains poor, profile _base_for, _masked_for, texture_for, texture uploads and victory fades before additional changes. If art still needs work, prioritize foliage silhouette/obstacle clarity and perimeter joins, then material variety. Only move on to new biomes after user review.
 

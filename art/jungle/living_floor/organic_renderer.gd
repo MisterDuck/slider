@@ -47,7 +47,16 @@ static func join_level(rows: Array[String], clean: Dictionary, fades: Dictionary
 static func join_key(rows: Array[String], clean: Dictionary, fades: Dictionary, cell: Vector2i) -> int:
 	var key := 0
 	for i in range(DIRS.size()):
-		key |= join_level(rows, clean, fades, cell + DIRS[i]) << (i * 2)
+		var neighbor := cell + DIRS[i]
+		var level := join_level(rows, clean, fades, neighbor)
+		# A diagonal obstacle is not restored floor. It can close an existing
+		# concave notch but must not create a new diagonal-only bridge.
+		if i >= 4 and tile_at(rows, neighbor) != ".":
+			var horizontal := 0 if DIRS[i].x < 0 else 1
+			var vertical := 2 if DIRS[i].y < 0 else 3
+			if mini((key >> (horizontal * 2)) & 3, (key >> (vertical * 2)) & 3) < JOIN_STEPS:
+				level = 0
+		key |= level << (i * 2)
 	return key
 
 
@@ -79,11 +88,19 @@ static func mask_alpha(cell: Vector2i, pixel: Vector2i, key: int) -> float:
 	# intersection. Once that neighbor fills, the notch closes as well.
 	var corners := [x + y, NATIVE - x + y, x + NATIVE - y, 2.0 * NATIVE - x - y]
 	var sides := [mini(l, t), mini(r, t), mini(l, b), mini(r, b)]
+	var cross := [absf(x - y), absf(NATIVE - x - y), absf(x - (NATIVE - y)), absf(x - y)]
 	for i in range(4):
 		var level := (key >> ((i + 4) * 2)) & 3
 		if int(sides[i]) == JOIN_STEPS:
 			var width := 4.5 * float(JOIN_STEPS - level) / JOIN_STEPS
 			alpha = minf(alpha, edge_alpha(float(corners[i]), width))
+		elif level > 0:
+			# Add a tapered diagonal connection from the shared corner to the
+			# opaque interior. Max (not min) actually fills the missing color.
+			# Only this restored cell is drawn; untouched neighbors stay gray.
+			var reach := 1.0 - smoothstep(12.0, 16.0, float(corners[i]))
+			var breadth := 1.0 - smoothstep(2.5, 6.5, float(cross[i]))
+			alpha = maxf(alpha, reach * breadth * float(level) / JOIN_STEPS)
 	return alpha
 
 
