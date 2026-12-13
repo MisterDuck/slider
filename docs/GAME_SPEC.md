@@ -29,7 +29,7 @@ All player weapons: unlimited ammunition, manual one firing action per press (no
 | Weapon | Pattern |
 |---|---|
 | Basic | Single magical color projectile facing direction |
-| Triple shot | Three projectiles at −45°, 0°, +45° relative to facing |
+| Triple shot | Three projectiles at −25°, 0°, +25° relative to facing (provisional playtest tuning, reduced from ±45° after user feedback) |
 | Four-direction | Fixed N/E/S/W simultaneously |
 | Eight-direction | All eight directions simultaneously |
 | Bouncing | Ricochet against actual walls, max 5 rebounds; sixth wall impact consumes projectile; never bounce at viewport edge |

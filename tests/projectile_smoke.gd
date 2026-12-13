@@ -106,9 +106,13 @@ func _run() -> void:
 				_fail("Volley headings must be normalized and distinct.")
 				return
 			seen[Vector2i(roundi(direction.x), roundi(direction.y))] = true
-		if fixture[0] == "triple" and (not seen.has(Vector2i(1, 0)) or not seen.has(Vector2i(1, 1)) or not seen.has(Vector2i(0, 1))):
-			_fail("Triple must fan 45 degrees around facing.")
-			return
+		if fixture[0] == "triple":
+			var heading: Vector2 = game.facing.normalized()
+			for i in range(3):
+				var direction: Vector2 = game.shots[i].dir
+				if absf(rad_to_deg(heading.angle_to(direction)) - float(i - 1) * 25.0) > 0.001:
+					_fail("Triple must fan exactly 25 degrees on each side of facing.")
+					return
 		if fixture[0] == "four" and (not seen.has(Vector2i(1, 0)) or not seen.has(Vector2i(-1, 0)) or not seen.has(Vector2i(0, 1)) or not seen.has(Vector2i(0, -1))):
 			_fail("Four-direction must use fixed cardinal headings.")
 			return

@@ -259,3 +259,7 @@ User confirmed the earlier four enemy types work in-game. Added documented Charg
 
 ### Weapon batch — special volleys and ricochet
 User confirmed the Charger/Spitter batch works. Added basic, triple (relative +/-45), four fixed cardinal, eight fixed directions and bouncing projectile patterns, shared cooldown and speed, exclusive 20s special weapon duration with replacement/refresh and active-time expiry, basic on reset/victory. Per-shot kind and bounce counter survive slot changes. Wall impacts resolve crossed grid boundaries and reflect one or both axes at corners; sixth actual wall impact consumes, viewport/map boundary always terminates. Added icon-only HUD and final-three-second blink, distinct placeholder projectile colors. Debug-only keys 1–5 equip weapons on campaign fixtures, not generated or release builds; future random scheduler uses same equip seam. Tests extended; Godot execution unavailable, no formal pass claimed. Next Phase 3 scheduler/direct effects; crawler wall-follow remains open. Handoff and README updated.
+
+
+### Triple shot tuning
+User confirmed all five weapons work in-game, but found ±45° spread too wide. Reduced triple shot to ±25° (50° total cone) as a reversible initial tuning choice pending playtest. Updated exact-angle test, specification, README and handoff. No other weapon or gameplay changes. Godot runtime verification of new angle pending.

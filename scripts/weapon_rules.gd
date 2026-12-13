@@ -2,6 +2,7 @@ extends RefCounted
 ## Pure weapon patterns and swept tile-boundary impact queries.
 const KINDS := ["basic", "triple", "four", "eight", "bouncing"]
 const DURATION := 20.0
+const TRIPLE_SPREAD_DEGREES := 25.0 # per side; provisional playtest tuning
 const MAX_BOUNCES := 5
 
 
@@ -10,7 +11,8 @@ static func volley(kind: String, facing: Vector2) -> Array[Vector2]:
 	var directions: Array[Vector2] = []
 	match kind:
 		"triple":
-			directions.assign([heading.rotated(-PI / 4.0), heading, heading.rotated(PI / 4.0)])
+			var spread := deg_to_rad(TRIPLE_SPREAD_DEGREES)
+			directions.assign([heading.rotated(-spread), heading, heading.rotated(spread)])
 		"four":
 			directions.assign([Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT])
 		"eight":
