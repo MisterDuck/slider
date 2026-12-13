@@ -38,7 +38,7 @@ static func backdrop_variant(cell: Vector2i) -> int:
 	return V3.variant(cell + Vector2i(19, 37), 4)
 
 
-static func draw_backdrop(canvas: CanvasItem, area: Rect2, board: Rect2, fade: float, framed: bool = true) -> void:
+static func draw_backdrop(canvas: CanvasItem, area: Rect2, board: Rect2, fade: float, framed: bool = true, texture: Texture2D = BACKDROP) -> void:
 	# Fixed screen-space ambient scenery, behind the opaque gameplay board.
 	# Native 64px panels drawn at 2x. Never touch a gameplay tile or RNG.
 	var amount := clampf(fade, 0.0, 1.0)
@@ -51,9 +51,9 @@ static func draw_backdrop(canvas: CanvasItem, area: Rect2, board: Rect2, fade: f
 			var origin := Vector2(backdrop_variant(Vector2i(x, y)) * 64, 0)
 			var src := Rect2(origin + (clipped.position - dest.position) * 0.5, clipped.size * 0.5)
 			if amount < 1.0:
-				canvas.draw_texture_rect_region(BACKDROP, clipped, src, Color.WHITE, false, true)
+				canvas.draw_texture_rect_region(texture, clipped, src, Color.WHITE, false, true)
 			if amount > 0.0:
-				canvas.draw_texture_rect_region(BACKDROP, clipped, Rect2(src.position + Vector2(0, 64), src.size), Color(1, 1, 1, amount), false, true)
+				canvas.draw_texture_rect_region(texture, clipped, Rect2(src.position + Vector2(0, 64), src.size), Color(1, 1, 1, amount), false, true)
 	# Contrast frame around the logical board, entirely outside its interior.
 	if framed:
 		canvas.draw_rect(board.grow(8.0), Color("#10251d"))

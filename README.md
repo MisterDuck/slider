@@ -61,3 +61,7 @@ The runner imports the project once, discovers every `tests/*_smoke.gd`, runs ea
 
 ### Chameleon SNES-style candidate
 The default now uses `art/chameleon/snes_v1/chameleon.png` (96×352, transparent 32px cells; displayed at 2×). The new candidate follows the user-approved generated concept, not the rejected `review_v1` grid. Eight idle directions, two walk frames per direction at 8 fps, eight victory frames at 4 fps driven by existing 2s celebration. South is a new hand-pixelled pose; left poses mirrored. Set `USE_MASCOT_SNES = false` in `scripts/graybox.gd` to restore the earlier sprite. No changes to physics, collision, restoration or terrain. In-engine animation review pending; run `godot --headless --path . --script res://tests/mascot_snes_smoke.gd` after import.
+
+
+### Switch Jungle visuals
+SNES is now the default presentation. Press **T** on keyboard or **Y** on controller to toggle between **SNES** and **Classic** during play or pause (also on title screen). The selected theme survives level transitions and retries for the current session; a fresh launch defaults to SNES. Level codes, enemies, timer, lives, restoration and collision remain unchanged. The new theme uses flat walkable texture only, and larger raised objects on blocked cells. Classic original artwork remains available. See [SNES theme guide](art/jungle/snes_v1/README.md). Theme assets and comparison preview are not an in-engine screenshot. Run `godot --headless --path . --script res://tests/jungle_theme_smoke.gd` after importing.

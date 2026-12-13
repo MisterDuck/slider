@@ -21,11 +21,23 @@ const CACHE_LIMIT := 1536
 # Rounded corners also satisfy this: 4 - sqrt(2 * 2.2^2) > 0.65.
 const MASK_BORDER := 7
 
+var source_atlas: Texture2D = ATLAS
 var atlas_image: Image
 var base_cache: Dictionary = {}
 var edge_cache: Dictionary = {}
 var patch_layout_cache: Dictionary = {}
 var corner_bleed_cache: Dictionary = {}
+
+
+func set_source_atlas(texture: Texture2D) -> void:
+	if source_atlas == texture:
+		return
+	source_atlas = texture
+	atlas_image = null
+	base_cache.clear()
+	edge_cache.clear()
+	patch_layout_cache.clear()
+	corner_bleed_cache.clear()
 
 
 static func material_column(anchor: Vector2i) -> int:
@@ -174,7 +186,7 @@ func _base_for(cell: Vector2i) -> Dictionary:
 	if base_cache.has(cell):
 		return base_cache[cell]
 	if atlas_image == null:
-		atlas_image = ATLAS.get_image()
+		atlas_image = source_atlas.get_image()
 	if base_cache.size() >= CACHE_LIMIT:
 		base_cache.clear()
 		edge_cache.clear()

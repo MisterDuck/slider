@@ -5,12 +5,22 @@ const Connected = preload("res://art/jungle/floor_v5/connected_renderer.gd")
 const Organic = preload("res://art/jungle/living_floor/organic_renderer.gd")
 const ATLAS: Texture2D = preload("res://art/jungle/integrated/foliage.png")
 const DIRS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
+var source_atlas: Texture2D = ATLAS
 var atlas_image: Image
 var cache: Dictionary = {}
 var contact_shadow_cache: Dictionary = {}
 const USE_CONTACT_SHADOWS := true # artwork-derived shading; reversible visual-only pass
 const SIDE_BLEND_PIXELS := 9 # maximum substrate blend extent; partial updates depend on this
 const USE_ORGANIC_SCENERY_EDGES := true # false restores the previous straight falloff
+
+
+func set_source_atlas(texture: Texture2D) -> void:
+	if source_atlas == texture:
+		return
+	source_atlas = texture
+	atlas_image = null
+	cache.clear()
+	contact_shadow_cache.clear()
 
 
 static func art_origin(rows: Array[String], cell: Vector2i) -> Vector2i:
@@ -99,7 +109,7 @@ func contact_shadow_for(origin: Vector2i) -> PackedFloat32Array:
 	if contact_shadow_cache.has(origin):
 		return contact_shadow_cache[origin]
 	if atlas_image == null:
-		atlas_image = ATLAS.get_image()
+		atlas_image = source_atlas.get_image()
 	var mask := PackedFloat32Array()
 	mask.resize(32 * 32)
 	for y in range(32):
@@ -126,7 +136,7 @@ func texture_for(organic: Organic, rows: Array[String], fades: Dictionary, cell:
 	if cache.size() >= 1536:
 		cache.clear()
 	if atlas_image == null:
-		atlas_image = ATLAS.get_image()
+		atlas_image = source_atlas.get_image()
 	var base: Dictionary = organic._base_for(cell)
 	# Keep CPU source pixels: reading them back from the GPU can stall drawing.
 	var gray: Image = base["gray_image"]

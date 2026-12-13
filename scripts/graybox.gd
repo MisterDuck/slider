@@ -19,6 +19,11 @@ const JungleV4 = preload("res://art/jungle/v4/jungle_polish.gd")
 const JungleFloor = preload("res://art/jungle/floor_v5/connected_renderer.gd")
 const OrganicFloor = preload("res://art/jungle/living_floor/organic_renderer.gd")
 const IntegratedScenery = preload("res://art/jungle/integrated/scenery_renderer.gd")
+const SNESMaterials: Texture2D = preload("res://art/jungle/snes_v1/materials.png")
+const SNESFoliage: Texture2D = preload("res://art/jungle/snes_v1/foliage.png")
+const SNESBackdrop: Texture2D = preload("res://art/jungle/snes_v1/backdrop.png")
+enum JungleTheme { CLASSIC, SNES }
+const DEFAULT_JUNGLE_THEME: JungleTheme = JungleTheme.SNES
 const USE_INTEGRATED_SCENERY := true # organic wall substrate and unframed perimeter
 const USE_ORGANIC_FLOOR := true # blended materials and neighbor-aware restoration
 const USE_CONNECTED_JUNGLE := true # floor, connected blockers and cross-edge scenery
@@ -160,6 +165,7 @@ var player_pos := Vector2(1.5, 1.5)
 var facing := Vector2.RIGHT
 var clean_cells: Dictionary = {}
 var visual_fades: Dictionary = {}
+var jungle_theme: JungleTheme = DEFAULT_JUNGLE_THEME
 var organic_floor := OrganicFloor.new()
 var integrated_scenery := IntegratedScenery.new()
 var scenery_fade := 0.0
@@ -186,6 +192,7 @@ func _ready() -> void:
 	player_visual.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	player_visual.scale = Vector2(2.0, 2.0) if USE_MASCOT_SNES or USE_MASCOT_V3 else Vector2(4.0, 4.0)
 	add_child(player_visual)
+	_configure_jungle_theme()
 	_load_fixed()
 	_update_hud()
 	queue_redraw()
@@ -206,6 +213,7 @@ func _setup_input() -> void:
 	_bind_key("pause", KEY_ESCAPE)
 	_bind_key("restart", KEY_R)
 	_bind_key("back", KEY_BACKSPACE)
+	_bind_key("toggle_jungle_theme", KEY_T)
 	_bind_pad("move_left", JOY_BUTTON_DPAD_LEFT)
 	_bind_pad("move_right", JOY_BUTTON_DPAD_RIGHT)
 	_bind_pad("move_up", JOY_BUTTON_DPAD_UP)
@@ -219,6 +227,7 @@ func _setup_input() -> void:
 	_bind_pad("pause", JOY_BUTTON_START)
 	_bind_pad("restart", JOY_BUTTON_X)
 	_bind_pad("back", JOY_BUTTON_B)
+	_bind_pad("toggle_jungle_theme", JOY_BUTTON_Y)
 
 
 func _bind_key(action: StringName, key: Key) -> void:
@@ -282,6 +291,32 @@ func _reset_board() -> void:
 	_prepare_jungle_cache()
 
 
+func _configure_jungle_theme() -> void:
+	organic_floor.set_source_atlas(SNESMaterials if jungle_theme == JungleTheme.SNES else OrganicFloor.ATLAS)
+	integrated_scenery.set_source_atlas(SNESFoliage if jungle_theme == JungleTheme.SNES else IntegratedScenery.ATLAS)
+
+
+func set_jungle_theme(next_theme: JungleTheme) -> void:
+	if next_theme == jungle_theme:
+		return
+	jungle_theme = next_theme
+	_configure_jungle_theme()
+	# Only visual cache state changes. Do not reload or reset the attempt.
+	if not rows.is_empty():
+		_prepare_jungle_cache()
+	if phase == Phase.TITLE or phase == Phase.PAUSED:
+		_update_hud()
+	queue_redraw()
+
+
+func _jungle_theme_name() -> String:
+	return "SNES" if jungle_theme == JungleTheme.SNES else "Classic"
+
+
+func _jungle_backdrop() -> Texture2D:
+	return SNESBackdrop if jungle_theme == JungleTheme.SNES else JungleV4.BACKDROP
+
+
 # Warm the initial viewport before gameplay; then prepare upcoming columns
 # incrementally, outside _draw. Current maps are at most 34 x 12 cells.
 func _prepare_jungle_cache() -> void:
@@ -290,11 +325,15 @@ func _prepare_jungle_cache() -> void:
 	integrated_scenery.cache.clear()
 	if not (USE_JUNGLE_ART and USE_JUNGLE_V2 and USE_JUNGLE_V3 and USE_JUNGLE_V4 and USE_CONNECTED_JUNGLE and USE_ORGANIC_FLOOR and JungleFloor.USE_LIVING_FLOOR and USE_INTEGRATED_SCENERY):
 		return
-	for x in range(rows[0].length()):
+	# Prioritize the actual current viewport, also when toggled mid-level.
+	var width: int = rows[0].length()
+	var first_column: int = clampi(floori(_camera_x() / CELL), 0, width - 1)
+	for offset in range(width):
+		var x: int = posmod(first_column + offset, width)
 		for y in range(rows.size()):
 			if x < rows[y].length() and rows[y][x] != "E":
 				jungle_warm_cells.append(Vector2i(x, y))
-	while jungle_warm_index < jungle_warm_cells.size() and jungle_warm_cells[jungle_warm_index].x < VIEW_CELLS + 1:
+	while jungle_warm_index < jungle_warm_cells.size() and jungle_warm_cells[jungle_warm_index].x >= first_column and jungle_warm_cells[jungle_warm_index].x < first_column + VIEW_CELLS + 1:
 		_warm_jungle_cell(jungle_warm_cells[jungle_warm_index])
 		jungle_warm_index += 1
 
@@ -400,6 +439,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	# The celebration is a terminal, noninteractive presentation.
 	if phase == Phase.WON and celebration_left > 0.0:
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("toggle_jungle_theme"):
+		set_jungle_theme(JungleTheme.CLASSIC if jungle_theme == JungleTheme.SNES else JungleTheme.SNES)
 		get_viewport().set_input_as_handled()
 		return
 	if _result_visible() and (event.is_action_pressed("move_up") or event.is_action_pressed("move_down")):
@@ -1310,6 +1353,7 @@ func _update_hud() -> void:
 				hud.text += "\n%s %s" % [">" if i == menu_index else " ", MENU[i]]
 			if not generation_error.is_empty():
 				hud.text += "\n" + generation_error
+			hud.text += "\n\nJungle: %s   T / Y: switch theme" % _jungle_theme_name()
 		Phase.SEED_ENTRY:
 			hud.text = "PLAY A SEED   |   %s   v%d\nStart: change size   B / Backspace: menu\nSeed (0–4294967295): %s\n" % [["Small", "Medium", "Large"][seed_preset], Generator.VERSION, seed_text]
 			for i in KEYPAD.size():
@@ -1329,7 +1373,7 @@ func _update_hud() -> void:
 			else:
 				hud.text = "Dirty: %d   Time: %d   Seed: %d v%d\nWASD / Arrows / Stick / D-pad    Esc / Start: pause" % [dirty_count, ceili(remaining), seed, Generator.VERSION]
 		Phase.PAUSED:
-			hud.text = "PAUSED   |   Esc / Start or Enter / A: resume\nBackspace / B: menu"
+			hud.text = "PAUSED   |   Esc / Start or Enter / A: resume\nBackspace / B: menu\nJungle: %s   T / Y: switch theme" % _jungle_theme_name()
 		Phase.WON:
 			if preset < 0:
 				var final_level := campaign_level + 1 >= LEVELS.size()
@@ -1350,7 +1394,7 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, CANVAS_SIZE), Color("#101c26"))
 	if _result_visible():
 		# Full-screen result presentation, independent of the draft mascot.
-		JungleV4.draw_backdrop(self, Rect2(Vector2.ZERO, CANVAS_SIZE), Rect2(VIEW_ORIGIN, Vector2.ONE * VIEW_CELLS * CELL), 1.0 if phase == Phase.WON and not warped else 0.0, true)
+		JungleV4.draw_backdrop(self, Rect2(Vector2.ZERO, CANVAS_SIZE), Rect2(VIEW_ORIGIN, Vector2.ONE * VIEW_CELLS * CELL), 1.0 if phase == Phase.WON and not warped else 0.0, true, _jungle_backdrop())
 		JungleV4.panel(self, Rect2(188, 232, 648, 432))
 		return
 	if phase == Phase.TITLE or phase == Phase.SEED_ENTRY or phase == Phase.CODE_ENTRY:
@@ -1359,7 +1403,7 @@ func _draw() -> void:
 	var camera_x := _camera_x()
 	var integrated := USE_JUNGLE_ART and USE_JUNGLE_V2 and USE_JUNGLE_V3 and USE_JUNGLE_V4 and USE_CONNECTED_JUNGLE and USE_ORGANIC_FLOOR and JungleFloor.USE_LIVING_FLOOR and USE_INTEGRATED_SCENERY
 	if USE_JUNGLE_ART and USE_JUNGLE_V2 and USE_JUNGLE_V3 and USE_JUNGLE_V4:
-		JungleV4.draw_backdrop(self, Rect2(Vector2.ZERO, CANVAS_SIZE), viewport, scenery_fade, not integrated)
+		JungleV4.draw_backdrop(self, Rect2(Vector2.ZERO, CANVAS_SIZE), viewport, scenery_fade, not integrated, _jungle_backdrop())
 	if not integrated:
 		draw_rect(viewport, Color("#172936"))
 	var first_column := maxi(0, floori(camera_x / CELL))
@@ -1393,7 +1437,9 @@ func _draw() -> void:
 						JungleV2.draw_base(self, cell, tile_rect, viewport, is_wall, tile_fade)
 				else:
 					JungleArt.draw_cell(self, cell, tile_rect, viewport, is_wall, tile_fade)
-				if USE_JUNGLE_V2 and USE_JUNGLE_V3 and USE_CONNECTED_JUNGLE:
+				# SNES foliage is confined to blockers. Do not bring the older
+				# raised-looking roots/edge decorations onto walkable ground.
+				if jungle_theme == JungleTheme.CLASSIC and USE_JUNGLE_V2 and USE_JUNGLE_V3 and USE_CONNECTED_JUNGLE:
 					JungleFloor.draw_edges(self, rows, cell, tile_rect, viewport, tile_fade)
 				continue
 			var rect := Rect2(VIEW_ORIGIN + Vector2(x * CELL - camera_x, y * CELL), Vector2(CELL - 2, CELL - 2))
@@ -1534,6 +1580,7 @@ func _draw_split_hud() -> void:
 	if USE_JUNGLE_V4:
 		JungleV4.draw_hud(self, preset, campaign_level + 1, LEVELS.size(), seed, remaining, lives, dirty_count, active_weapon, weapon_remaining)
 		_draw_effect_icons()
+		_draw_theme_hint()
 		return
 	var font := ThemeDB.fallback_font
 	var ink := Color("#e7ead6")
@@ -1565,6 +1612,11 @@ func _draw_split_hud() -> void:
 	if preset < 0:
 		JungleV4.draw_weapon_icon(self, active_weapon, weapon_remaining)
 	_draw_effect_icons()
+	_draw_theme_hint()
+
+
+func _draw_theme_hint() -> void:
+	draw_string(ThemeDB.fallback_font, Vector2(720, 887), "%s  [T/Y]" % _jungle_theme_name(), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#c6dbb1"))
 
 
 func _draw_effect_icons() -> void:
