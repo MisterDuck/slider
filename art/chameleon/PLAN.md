@@ -4,6 +4,7 @@
 **Approved core theme:** a mysterious force has stolen the world's colors. A magical green chameleon restores them, one tile at a time. Enemies try to stop him, not undo his work. Every eligible square becomes painted as the chameleon moves. Completion means no unpainted squares remain; the timer is the arcade challenge. A story villain or explanation for the timer is intentionally not locked. Game name and mascot name are TBD.
 
 ### Confirmed by discussion
+- **Basic attack (decision 11): color projectile.** The chameleon fires a small magical ball of color in the direction he faces to defeat or damage enemies. The projectile does not restore, remove or otherwise modify tile colors; traversal remains the tile-restoration mechanic. Keep the projectile simple, compact and readable in the 8-bit style. Fire rate, range, damage, ammo rules, palette, and weapon upgrades are not yet approved; the current graybox projectile is a starting point for playtesting.
 - **Shadow Puff movement (decision 10): slow wandering.** It roams somewhat unpredictably rather than following a fixed patrol route or actively chasing the player. Proposed implementation: choose valid directions at intervals, respect walls and avoid erratic frame-by-frame direction changes; speed, turn cadence, animation and spawn rules are to be tuned. It never removes restored color. Keep new enemy behavior out of certified generated maps until supported by the verifier.
 - **Basic enemy (decision 9): Shadow Puff.** The first common enemy is a small, jagged, puff-shaped shadow creature with a cute-but-sinister expression. Keep the silhouette compact, the detail minimal, and the eyes contrasting; dark purple/charcoal is the proposed palette. Final sprite and animation remain open.
 - **Enemy appearance (decision 8): simple, cute but sinister.** Favor compact, playful silhouettes with a slightly eerie or mischievous expression, rendered as very simple classic 8-bit arcade sprites. Use minimal detail, chunky pixels, few flat colors and no gradients or elaborate shading. Each creature must read immediately at gameplay size and be distinguishable by silhouette rather than palette swaps alone. Dark charcoal/deep purple bodies and bright cream/yellow eyes are a proposed shared palette to test, not individually approved color choices. Avoid horror realism, overly elaborate anatomy, and details that disappear at 16×16. Final sprites and individual enemy mechanics remain open.
@@ -30,7 +31,7 @@ Use native 16×16 tiles and sprite cells; one-pixel dark outline, flat palette, 
 | Unvisited floor | Color drained | Desaturated version of the same material and texture |
 | Painted floor | Color restored | Original vibrant palette, same material and texture; redundant state cue |
 | Wall | Impassable stone | Dark outlined raised block |
-| Basic projectile | Paint pellet | Bright pink compact blob |
+| Basic projectile | Magical color ball (approved basic attack) | Small, readable colored projectile; palette and animation TBD |
 | Basic enemy | Shadow Puff (slow wandering) | Compact jagged shadow silhouette, contrasting eyes; final sprite pending |
 | Score pickup | Pigment crystal | Golden diamond |
 | Time limit | Race to restore | HUD countdown; low-time cue later |
