@@ -7,6 +7,7 @@ const ATLAS: Texture2D = preload("res://art/jungle/integrated/foliage.png")
 const DIRS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 var atlas_image: Image
 var cache: Dictionary = {}
+const SIDE_BLEND_PIXELS := 9 # substrate weights are zero at distance >= 9
 
 
 static func art_origin(rows: Array[String], cell: Vector2i) -> Vector2i:
@@ -82,12 +83,33 @@ func texture_for(organic: Organic, rows: Array[String], fades: Dictionary, cell:
 	if atlas_image == null:
 		atlas_image = ATLAS.get_image()
 	var base: Dictionary = organic._base_for(cell)
-	var gray: Image = base["gray"].get_image()
+	# Keep CPU source pixels: reading them back from the GPU can stall drawing.
+	var gray: Image = base["gray_image"]
 	var live: Image = base["image"]
-	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	var img: Image
+	var changed_sides := 15
+	var partial := false
+	if cache.has(cell):
+		var previous: Dictionary = cache[cell]
+		var old_key: Array = previous["key"]
+		if old_key[0] == origin and old_key[2] == scenery_step:
+			partial = true
+			changed_sides = 0
+			for i in range(4):
+				if old_key[1][i] != sides[i]:
+					changed_sides |= 1 << i
+			img = previous["image"].duplicate()
+	if not partial:
+		img = Image.create(32, 32, false, Image.FORMAT_RGBA8)
 	var scenery := float(scenery_step) / 8.0
 	for y in range(32):
 		for x in range(32):
+			# A neighboring fade affects only its own nine-pixel edge strip.
+			# Recompute the union of changed strips, including overlapping corners.
+			if partial:
+				var affected := ((changed_sides & 1) != 0 and x < SIDE_BLEND_PIXELS) or ((changed_sides & 2) != 0 and x >= 32 - SIDE_BLEND_PIXELS) or ((changed_sides & 4) != 0 and y < SIDE_BLEND_PIXELS) or ((changed_sides & 8) != 0 and y >= 32 - SIDE_BLEND_PIXELS)
+				if not affected:
+					continue
 			var pixel := Vector2i(x, y)
 			var color := substrate(gray.get_pixel(x, y), live.get_pixel(x, y), sides, pixel, scenery)
 			var a := atlas_image.get_pixel(origin.x + x, origin.y + y)
@@ -96,7 +118,7 @@ func texture_for(organic: Organic, rows: Array[String], fades: Dictionary, cell:
 			plant.a *= outer_alpha(sides, pixel)
 			img.set_pixel(x, y, color.blend(plant))
 	var tex := ImageTexture.create_from_image(img)
-	cache[cell] = {"key": key, "texture": tex}
+	cache[cell] = {"key": key, "texture": tex, "image": img}
 	return tex
 
 

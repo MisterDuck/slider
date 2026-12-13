@@ -42,6 +42,19 @@ func _run() -> void:
 			if texture.get_size() != Vector2(32, 32):
 				_fail("Integrated wall must retain cell geometry.")
 				return
+	# Compare partial edge updates with a fresh full composition at each fade.
+	var updates: Array[Dictionary] = [{}, {Vector2i(1, 2): 0.25}, {Vector2i(1, 2): 0.75, Vector2i(2, 1): 0.5}, {Vector2i(2, 3): 1.0}, {}]
+	for state in updates:
+		var incremental := renderer.texture_for(organic, rows, state, cell, 0.0).get_image()
+		var reference := Art.new().texture_for(organic, rows, state, cell, 0.0).get_image()
+		if incremental.get_data() != reference.get_data():
+			_fail("Partial scenery update differs from full composition.")
+			return
+	var completed := renderer.texture_for(organic, rows, {}, cell, 1.0).get_image()
+	var completed_reference := Art.new().texture_for(organic, rows, {}, cell, 1.0).get_image()
+	if completed.get_data() != completed_reference.get_data():
+		_fail("Victory scenery transition must rebuild the full texture.")
+		return
 	print("PASS: integrated scenery atlas, floor matching, shadow core and true outer edge")
 	quit(0)
 

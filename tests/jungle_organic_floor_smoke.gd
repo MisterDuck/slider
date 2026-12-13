@@ -64,6 +64,14 @@ func _run() -> void:
 	if renderer._masked_for(center, base, 65535) != base["live"]:
 		_fail("Fully joined cell should reuse its unmasked live texture.")
 		return
+	# Compare the optimized mask against the original per-pixel formula.
+	for sample_key in [0, 1, 2, 3, 255, 21845, 43690, 65534]:
+		var masked := renderer._masked_for(center, base, sample_key).get_image()
+		for y in range(32):
+			for x in range(32):
+				if absf(masked.get_pixel(x, y).a - Art.mask_alpha(center, Vector2i(x, y), sample_key)) > 0.004:
+					_fail("Optimized mask differs from reference alpha.")
+					return
 	print("PASS: no dirt, blended floor, irregular masks, neighbor fade and full restoration closure")
 	quit(0)
 

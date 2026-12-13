@@ -10,6 +10,9 @@ const NATIVE := 32
 const PATCH := 96
 const JOIN_STEPS := 3
 const CACHE_LIMIT := 1536
+# Maximum margin = 3.7 + 1.1 + 0.9, plus 0.65 for antialiasing.
+# At pixel-center distance >= 7.5, every edge and corner is opaque.
+const MASK_BORDER := 7
 
 var atlas_image: Image
 var base_cache: Dictionary = {}
@@ -124,7 +127,7 @@ func _base_for(cell: Vector2i) -> Dictionary:
 					living.set_pixel(x, y, color)
 				else:
 					gray.set_pixel(x, y, color)
-	var result := {"gray": ImageTexture.create_from_image(gray), "live": ImageTexture.create_from_image(living), "image": living}
+	var result := {"gray": ImageTexture.create_from_image(gray), "live": ImageTexture.create_from_image(living), "image": living, "gray_image": gray}
 	base_cache[cell] = result
 	return result
 
@@ -135,8 +138,12 @@ func _masked_for(cell: Vector2i, base: Dictionary, key: int) -> Texture2D:
 	if edge_cache.has(cell) and int(edge_cache[cell]["key"]) == key:
 		return edge_cache[cell]["texture"]
 	var img: Image = base["image"].duplicate()
+	# The source image is already opaque. Only the outer band can change.
+	# Skip the center rather than evaluating eight neighbors for every pixel.
 	for y in range(NATIVE):
 		for x in range(NATIVE):
+			if x >= MASK_BORDER and x < NATIVE - MASK_BORDER and y >= MASK_BORDER and y < NATIVE - MASK_BORDER:
+				continue
 			var color := img.get_pixel(x, y)
 			color.a = mask_alpha(cell, Vector2i(x, y), key)
 			img.set_pixel(x, y, color)
