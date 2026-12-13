@@ -64,6 +64,10 @@ func _run() -> void:
 		if route.size() * Generator.STEP_SECONDS > game.level_time:
 			_fail("Campaign stage %d lacks time for a complete route." % [level_index + 1])
 			return
+		# Dynamic-floor fixture has destructive runtime state; its safe bypass
+		# and objective accounting are exercised in dynamic_floor_smoke.
+		if game.dynamic_floor.enabled:
+			continue
 		# Static geometry/objective check only. Dynamic terrain timing and
 		# movement transitions are covered separately by terrain_smoke.
 		for direction in route:

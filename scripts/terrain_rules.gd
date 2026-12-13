@@ -5,7 +5,7 @@ const SLIDE_SPEED := 6.0
 const SLOW_FACTOR := 0.5
 const CONVEYOR_SPEED := 2.0
 const Rules = preload("res://scripts/tile_rules.gd")
-const KINDS := ["slippery", "slow", "conveyor", "teleport", "trap"]
+const KINDS := ["slippery", "slow", "conveyor", "teleport", "trap", "explosive", "gap"]
 const CARDINAL := [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]
 
 
@@ -95,6 +95,18 @@ static func draw_tile(canvas: CanvasItem, rect: Rect2, viewport: Rect2, tile: Di
 		"teleport":
 			base = Color("#315963")
 			accent = Color("#7cf0db")
+		"gap":
+			base = Color("#152b37")
+			accent = Color("#35586b")
+		"explosive":
+			base = Color("#74716d").lerp(Color("#8a704a"), restored)
+			accent = Color("#c9c4b7").lerp(Color("#f4c778"), restored)
+			if state.get("hole", false):
+				base = Color("#151b23")
+				accent = Color("#35434c")
+			elif state.has("fuse"):
+				base = Color("#ad4436") if int(ceil(float(state.fuse) * 12.0)) % 2 == 0 else Color("#d78b45")
+				accent = Color("#fff0ab")
 		"trap":
 			base = Color("#554d4c")
 			accent = Color("#aab5b3")
@@ -139,3 +151,12 @@ static func draw_tile(canvas: CanvasItem, rect: Rect2, viewport: Rect2, tile: Di
 					var foot := center + Vector2(x, y)
 					canvas.draw_rect(Rect2(foot - Vector2(5, 2), Vector2(10, 5)), Color("#292e33"))
 					canvas.draw_colored_polygon(PackedVector2Array([foot + Vector2(-5, 1), foot + Vector2(0, -height), foot + Vector2(5, 1)]), accent)
+		"gap":
+			for offset in [-12, 12]:
+				canvas.draw_line(center + Vector2(-20, offset), center + Vector2(20, offset), accent, 2.0)
+		"explosive":
+			if state.get("hole", false):
+				canvas.draw_rect(Rect2(center - Vector2(21, 21), Vector2(42, 42)), accent, false, 3.0)
+			else:
+				canvas.draw_polyline(PackedVector2Array([center + Vector2(-22, -20), center + Vector2(-7, -6), center + Vector2(-15, 6), center + Vector2(7, 10), center + Vector2(16, 24)]), accent, 3.0)
+				canvas.draw_line(center + Vector2(-7, -6), center + Vector2(22, -14), accent, 3.0)

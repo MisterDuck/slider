@@ -5,6 +5,7 @@ const Generator = preload("res://scripts/level_generator.gd")
 const Rules = preload("res://scripts/tile_rules.gd")
 const Terrain = preload("res://scripts/terrain_rules.gd")
 const Hazards = preload("res://scripts/hazard_system.gd")
+const DynamicFloor = preload("res://scripts/dynamic_floor.gd")
 const EnemySystem = preload("res://scripts/enemy_system.gd")
 const Weapons = preload("res://scripts/weapon_rules.gd")
 const Pickups = preload("res://scripts/pickup_system.gd")
@@ -92,11 +93,21 @@ const LEVELS := [
 			{"kind": "trap", "cell": Vector2i(6, 6), "mode": "timed"},
 			{"kind": "trap", "cell": Vector2i(10, 6), "mode": "triggered"},
 		]},
+	# Optional hazards and platform crossing, with ordinary bypasses.
+	{"width": 24, "walls": [Vector3i(17, 3, 3), Vector3i(18, 7, 2)], "time": 240.0,
+		"terrain": [
+			{"kind": "explosive", "rect": Rect2i(4, 1, 3, 2)},
+			{"kind": "gap", "rect": Rect2i(4, 8, 5, 2)},
+		],
+		"platforms": [
+			{"path": [Vector2(3.5, 8.5), Vector2(9.5, 8.5)]},
+			{"path": [Vector2(3.5, 9.5), Vector2(9.5, 9.5)], "speed": 2.0, "wait": 0.0},
+		]},
 ]
 const MENU := ["Handcrafted campaign", "Enter level code", "Generated: small", "Generated: medium", "Generated: large", "Play a seed"]
 const KEYPAD := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "DEL", "0", "PLAY"]
 const CODE_ALPHABET := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-const LEVEL_CODES := ["", "G7KM", "R5TD", "C4SP", "T5RN", "H6ZD"] # Each code starts a fresh run at its indexed level.
+const LEVEL_CODES := ["", "G7KM", "R5TD", "C4SP", "T5RN", "H6ZD", "P7FX"] # Each code starts a fresh run at its indexed level.
 enum Phase { TITLE, PLAYING, PAUSED, WON, LOST, SEED_ENTRY, HIT, GAME_OVER, CODE_ENTRY }
 
 var phase: Phase = Phase.TITLE
@@ -113,6 +124,9 @@ var seed := 0
 var rows: Array[String] = []
 var terrain: Dictionary = {}
 var hazards := Hazards.new()
+var dynamic_floor := DynamicFloor.new()
+var platform_definitions: Array = []
+var enemy_rows: Array[String] = []
 var teleport_bursts: Array[Dictionary] = []
 var slide_direction := Vector2.ZERO
 var terrain_moving := false
@@ -229,6 +243,8 @@ func _reset_board() -> void:
 	slide_direction = Vector2.ZERO
 	terrain_moving = false
 	hazards.reset(terrain)
+	dynamic_floor.reset(rows, terrain, platform_definitions)
+	_refresh_enemy_rows()
 	teleport_bursts.clear()
 	clean_cells.clear()
 	visual_fades.clear()
@@ -245,7 +261,7 @@ func _reset_board() -> void:
 	contact_latched = false
 	pickup_notice = ""
 	pickup_notice_left = 0.0
-	enemy_system.reset(rows, enemy_definitions, portal_definitions, level_enemy_cap)
+	enemy_system.reset(enemy_rows, enemy_definitions, portal_definitions, level_enemy_cap)
 	shots.clear()
 	shot_cooldown = 0.0
 	_equip_weapon("basic")
@@ -293,6 +309,10 @@ func _paint_overlap(animate_fade: bool = true) -> void:
 		for cell in clean_cells:
 			if not visual_fades.has(cell):
 				visual_fades[cell] = 0.0 if animate_fade else 1.0
+	_check_restoration_complete()
+
+
+func _check_restoration_complete() -> void:
 	if dirty_count == 0 and phase == Phase.PLAYING:
 		phase = Phase.WON
 		enemy_system.clear()
@@ -560,6 +580,7 @@ func _load_campaign(index: int) -> void:
 	level_enemy_cap = int(level.get("enemy_cap", EnemySystem.DEFAULT_CAP))
 	rows = _build_campaign_rows(level)
 	terrain = Terrain.build(rows, level.get("terrain", []))
+	platform_definitions = level.get("platforms", [])
 	_reset_board()
 
 
@@ -591,6 +612,7 @@ func _load_generated(next_preset: int, next_seed: int) -> bool:
 	seed = next_seed
 	rows = result.rows
 	terrain.clear()
+	platform_definitions = []
 	level_time = result.time
 	enemy_definitions = []
 	portal_definitions = []
@@ -611,7 +633,7 @@ func _physics_process(delta: float) -> void:
 	var frozen_at_start := effects.has("freeze")
 	_tick_effects(delta)
 	_tick_weapon(delta)
-	pickups.tick(rows, _enemy_view(), lives, MAX_LIVES, delta)
+	pickups.tick(enemy_rows if dynamic_floor.enabled else rows, _enemy_view(), lives, MAX_LIVES, delta)
 	_collect_pickup()
 	if phase != Phase.PLAYING:
 		_update_hud()
@@ -620,7 +642,10 @@ func _physics_process(delta: float) -> void:
 	if phase != Phase.PLAYING:
 		_update_hud()
 		return
-	_advance_movement(_direction(), delta)
+	if dynamic_floor.enabled:
+		_advance_dynamic_floor(_direction(), delta)
+	else:
+		_advance_movement(_direction(), delta)
 	if phase != Phase.PLAYING:
 		_update_hud()
 		return
@@ -745,11 +770,101 @@ func _move(direction: Vector2, distance: float, allow_wall_slide: bool = true, u
 				break
 		player_pos = candidate
 		player = Vector2i(floori(player_pos.x), floori(player_pos.y))
+		if phase == Phase.PLAYING and dynamic_floor.enabled:
+			if not _visit_dynamic_floor():
+				break
 		_paint_overlap()
 		if phase == Phase.PLAYING:
 			_collect_pickup()
 		left -= step_size
 	queue_redraw()
+
+
+func _refresh_enemy_rows() -> void:
+	# Holes block normal enemies but not shots or wall-phasing Wisps.
+	# Preserve original rows for player fall detection, restoration and art.
+	enemy_rows = rows.duplicate()
+	for cell in dynamic_floor.holes:
+		var row: String = enemy_rows[cell.y]
+		enemy_rows[cell.y] = row.substr(0, cell.x) + "#" + row.substr(cell.x + 1)
+
+
+func _visit_dynamic_floor() -> bool:
+	if not dynamic_floor.enabled:
+		return true
+	var cell := Vector2i(floori(player_pos.x), floori(player_pos.y))
+	if dynamic_floor.arm(cell):
+		_play_short_cue(210.0, 290.0)
+	if dynamic_floor.holes.has(cell) and dynamic_floor.supporting_platform(player_pos) < 0:
+		# Provisional: a shield cannot support a player over a void.
+		_lose_life()
+		return false
+	return phase == Phase.PLAYING
+
+
+func _advance_dynamic_floor(control: Vector2, delta: float) -> void:
+	# Small time steps keep platform support, player steering and fuse
+	# deadlines coherent even when the caller supplies a large delta.
+	var left := maxf(0.0, delta)
+	var moved := false
+	if not _visit_dynamic_floor():
+		return
+	while left > 0.000001 and phase == Phase.PLAYING:
+		var dt := minf(left, 0.01)
+		var passenger := dynamic_floor.supporting_platform(player_pos)
+		var old_center := Vector2.ZERO
+		if passenger >= 0:
+			old_center = dynamic_floor.platforms[passenger].pos
+		dynamic_floor.tick_platforms(dt)
+		if passenger >= 0:
+			var carry: Vector2 = Vector2(dynamic_floor.platforms[passenger].pos) - old_center
+			if carry != Vector2.ZERO:
+				var before := player_pos
+				_move(carry.normalized(), carry.length(), false, false)
+				moved = moved or player_pos != before
+		if phase != Phase.PLAYING or not _visit_dynamic_floor():
+			break
+		_advance_movement(control, dt)
+		moved = moved or terrain_moving
+		if phase != Phase.PLAYING:
+			break
+		var detonations := dynamic_floor.tick_fuses(dt)
+		if not detonations.is_empty():
+			_resolve_explosions(detonations)
+		left -= dt
+	terrain_moving = moved
+	queue_redraw()
+
+
+func _resolve_explosions(cells: Array[Vector2i]) -> void:
+	# Fuses already marked these holes. Credit each destroyed objective
+	# once, including when a neighbor detonates without being painted.
+	var player_hit := false
+	for cell in cells:
+		if Rules.is_required(rows, cell, terrain) and not clean_cells.has(cell):
+			clean_cells[cell] = true
+			dirty_count -= 1
+		for i in range(enemy_system.enemies.size() - 1, -1, -1):
+			var pos: Vector2 = enemy_system.enemies[i].pos
+			if Vector2i(floori(pos.x), floori(pos.y)) == cell:
+				enemy_system.enemies.remove_at(i)
+		var occupied := Vector2i(floori(player_pos.x), floori(player_pos.y))
+		if occupied == cell:
+			player_hit = true
+		if not pickups.active.is_empty():
+			var pos: Vector2 = pickups.active.pos
+			if Vector2i(floori(pos.x), floori(pos.y)) == cell:
+				pickups.remove()
+	_refresh_enemy_rows()
+	_play_short_cue(120.0, 65.0)
+	# Falling wins over explosion damage: one life, not two. A platform
+	# supporting the center prevents falling but not the blast hit.
+	var occupied := Vector2i(floori(player_pos.x), floori(player_pos.y))
+	if dynamic_floor.holes.has(occupied) and dynamic_floor.supporting_platform(player_pos) < 0:
+		_lose_life()
+	elif player_hit:
+		_damage_player()
+	_check_restoration_complete()
 
 
 func _tick_hazards(delta: float) -> void:
@@ -877,7 +992,7 @@ func _apply_pickup(kind: String) -> void:
 func _resolve_mystery(forced: String = "") -> void:
 	if phase != Phase.PLAYING or preset >= 0:
 		return
-	var options := enemy_system.mystery_candidates(rows, _enemy_view(), player_pos)
+	var options := enemy_system.mystery_candidates(enemy_rows if dynamic_floor.enabled else rows, _enemy_view(), player_pos)
 	var can_spawn := enemy_system.available_slots() > 0 and not options.is_empty() and not enemy_system.roster.is_empty()
 	var can_life := lives < MAX_LIVES
 	var can_freeze := not enemy_system.enemies.is_empty()
@@ -1046,15 +1161,16 @@ func _enemy_view() -> Rect2:
 func _tick_enemy(delta: float) -> void:
 	if phase != Phase.PLAYING or effects.has("freeze"):
 		return
-	enemy_system.tick_enemies(rows, delta, player_pos, _enemy_view())
+	enemy_system.tick_enemies(enemy_rows if dynamic_floor.enabled else rows, delta, player_pos, _enemy_view())
 	queue_redraw()
 
 
 func _tick_spawner(delta: float) -> void:
 	if phase != Phase.PLAYING or effects.has("freeze"):
 		return
-	enemy_system.tick_mystery(rows, delta)
-	enemy_system.tick_portals(rows, delta)
+	var navigation_rows := enemy_rows if dynamic_floor.enabled else rows
+	enemy_system.tick_mystery(navigation_rows, delta)
+	enemy_system.tick_portals(navigation_rows, delta)
 	queue_redraw()
 
 
@@ -1206,7 +1322,23 @@ func _draw() -> void:
 	for cell in terrain:
 		var tile_rect := Rect2(VIEW_ORIGIN + Vector2(cell) * CELL - Vector2(camera_x, 0), Vector2.ONE * CELL)
 		if tile_rect.intersects(viewport):
-			Terrain.draw_tile(self, tile_rect, viewport, terrain[cell], float(visual_fades.get(cell, 0.0)), hazards.visual_state(cell))
+			var state := hazards.visual_state(cell)
+			if dynamic_floor.enabled:
+				state.merge(dynamic_floor.visual_state(cell), true)
+			Terrain.draw_tile(self, tile_rect, viewport, terrain[cell], float(visual_fades.get(cell, 0.0)), state)
+	for platform in dynamic_floor.platforms:
+		var center := VIEW_ORIGIN + Vector2(platform.pos) * CELL - Vector2(camera_x, 0)
+		var deck := Rect2(center - Vector2.ONE * CELL * 0.5, Vector2.ONE * CELL)
+		var clipped := deck.grow(-2.0).intersection(viewport)
+		if clipped.has_area():
+			draw_rect(clipped, Color("#94714a"))
+			for offset in [-18, 0, 18]:
+				var plank := Rect2(center + Vector2(-28, offset), Vector2(56, 4)).intersection(viewport)
+				if plank.has_area():
+					draw_rect(plank, Color("#d9bd82"))
+			var rim := deck.grow(-4.0)
+			if viewport.encloses(rim):
+				draw_rect(rim, Color("#564834"), false, 3.0)
 	# Shadow is purely visual, drawn beneath the existing animated sprite.
 	if USE_JUNGLE_V4:
 		JungleV4.draw_shadow(self, VIEW_ORIGIN + player_pos * CELL - Vector2(camera_x, 0), viewport)
