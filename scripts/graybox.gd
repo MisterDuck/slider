@@ -729,11 +729,6 @@ func _draw() -> void:
 					JungleArt.draw_cell(self, cell, tile_rect, viewport, is_wall, tile_fade)
 				if USE_JUNGLE_V2 and USE_JUNGLE_V3 and USE_CONNECTED_JUNGLE:
 					JungleFloor.draw_edges(self, rows, cell, tile_rect, viewport, tile_fade)
-				# Preserve the existing immediate, non-color restoration marker.
-				if not is_wall and clean_cells.has(cell):
-					var mark := Rect2(tile_rect.position + Vector2(CELL - 12, CELL - 10), Vector2(6, 4))
-					if mark.intersects(viewport):
-						draw_rect(mark.intersection(viewport), Color("#e0e6bc"))
 				continue
 			var rect := Rect2(VIEW_ORIGIN + Vector2(x * CELL - camera_x, y * CELL), Vector2(CELL - 2, CELL - 2))
 			if not rect.intersects(viewport):
@@ -754,10 +749,6 @@ func _draw() -> void:
 				var motif := Rect2(VIEW_ORIGIN + Vector2(x * CELL + 8 - camera_x, y * CELL + 9), Vector2(8, 3))
 				if motif.intersects(viewport):
 					draw_rect(motif.intersection(viewport), Color("#90998f").lerp(Color("#86bf79"), fade))
-				if clean_cells.has(cell):
-					var status_mark := Rect2(VIEW_ORIGIN + Vector2(x * CELL + 32 - camera_x, y * CELL + 34), Vector2(5, 3))
-					if status_mark.intersects(viewport):
-						draw_rect(status_mark.intersection(viewport), Color("#e0e6bc"))
 	# Second visual pass: organic scenery above wall bases, but confined to
 	# blocked cells so no required tile, player route or pickup is obscured.
 	if USE_JUNGLE_ART and USE_JUNGLE_V2 and not USE_JUNGLE_V3:
