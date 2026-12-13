@@ -17,14 +17,24 @@ func _run() -> void:
 		return
 	var first_count: int = board.dirty_count
 	board.phase = 1 # PLAYING
-	board._step(Vector2i.RIGHT)
-	if board.dirty_count != first_count - 1:
-		_fail("Entering a dirty tile must paint it once.")
+	board._move(Vector2i.RIGHT, 0.55)
+	if board.dirty_count != first_count:
+		_fail("A brief overlap below the threshold must not paint a tile.")
 		return
-	board._step(Vector2i.LEFT)
-	board._step(Vector2i.RIGHT)
+	board._move(Vector2i.RIGHT, 0.05)
+	if board.dirty_count != first_count - 1:
+		_fail("Crossing the overlap threshold must paint without reaching the tile center.")
+		return
+	board._move(Vector2i.LEFT, 0.6)
+	board._move(Vector2i.RIGHT, 0.6)
 	if board.dirty_count != first_count - 1:
 		_fail("Revisiting a painted tile must not change the count.")
+		return
+	board._reset_board()
+	board.phase = 1
+	board._move(Vector2i.LEFT, 1.0)
+	if board.dirty_count != first_count or board.player_pos.x < 1.33:
+		_fail("A wall must stop the player without painting behind it.")
 		return
 	board._reset_board()
 	board.phase = 1
@@ -32,7 +42,7 @@ func _run() -> void:
 	var route: Array[Vector2i] = []
 	_build_route(board, board.player, visited, route)
 	for direction in route:
-		board._step(direction)
+		board._move(direction, 1.0)
 	if board.dirty_count != 0 or board.phase != 3: # WON
 		_fail("A route through all traversable cells must win the level.")
 		return
@@ -50,7 +60,7 @@ func _run() -> void:
 	if board.phase != 4: # LOST
 		_fail("The timer must end the active level.")
 		return
-	print("PASS: paint once, traversable map completes, restart, pause, timeout")
+	print("PASS: partial-overlap threshold, wall collision, map completion, restart, pause, timeout")
 	quit(0)
 
 

@@ -1,8 +1,9 @@
 extends RefCounted
 ## Static layouts only: every generated level carries a verified completion route.
 
+const Rules = preload("res://scripts/tile_rules.gd")
 const VERSION := 1
-const STEP_SECONDS := 0.15 # Conservative upper bound for the graybox's 0.11-second repeat.
+const STEP_SECONDS := 0.22 # Conservative upper bound for a tile of continuous movement and turning.
 const PRESETS := [Vector2i(14, 12), Vector2i(16, 13), Vector2i(18, 14)]
 const DIRECTIONS := [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
 
@@ -77,15 +78,23 @@ static func _fallback(seed: int, preset: int, size: Vector2i, spawn: Vector2i) -
 static func verify(rows: Array[String], spawn: Vector2i, witness: Array[Vector2i]) -> bool:
 	if rows.is_empty() or spawn.x < 0 or spawn.y < 0 or spawn.y >= rows.size() or spawn.x >= rows[0].length():
 		return false
-	var position := spawn
-	var clean: Dictionary = {spawn: true}
+	var position := Vector2(spawn) + Vector2(0.5, 0.5)
+	if not Rules.can_occupy(rows, position):
+		return false
+	var clean: Dictionary = {}
+	Rules.paint_overlaps(rows, position, clean)
 	for direction in witness:
 		if not DIRECTIONS.has(direction):
 			return false
-		position += direction
-		if position.y < 0 or position.y >= rows.size() or position.x < 0 or position.x >= rows[position.y].length() or rows[position.y][position.x] != ".":
-			return false
-		clean[position] = true
+		var traveled := 0.0
+		while traveled < 0.99999:
+			var step_size := minf(1.0 - traveled, Rules.MAX_SWEEP)
+			var next := position + Vector2(direction) * step_size
+			if not Rules.can_occupy(rows, next):
+				return false
+			position = next
+			Rules.paint_overlaps(rows, position, clean)
+			traveled += step_size
 	var floor_total := 0
 	for row in rows:
 		for cell in row:

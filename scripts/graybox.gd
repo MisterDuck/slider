@@ -2,10 +2,11 @@ extends Node2D
 ## Graybox campaign + certified seeded levels; art/menus are temporary.
 
 const Generator = preload("res://scripts/level_generator.gd")
+const Rules = preload("res://scripts/tile_rules.gd")
 
 const CELL := 44
 const ORIGIN := Vector2i(172, 132)
-const STEP_INTERVAL := 0.11
+const SPEED := 6.0 # Tile widths per second.
 const START_TIME := 150.0
 const MAP := [
 	"##############",
@@ -37,12 +38,12 @@ var seed := 0
 var rows: Array[String] = []
 var level_time := START_TIME
 var player := Vector2i(1, 1)
+var player_pos := Vector2(1.5, 1.5)
 var facing := Vector2i.RIGHT
 var clean_cells: Dictionary = {}
 var dirty_count := 0
 var remaining := START_TIME
-var step_cooldown := 0.0
-var last_direction := Vector2i.ZERO
+var travel_direction := Vector2i.ZERO
 var hud: Label
 
 
@@ -112,6 +113,7 @@ func _bind_axis(action: StringName, axis: JoyAxis, value: float) -> void:
 
 func _reset_board() -> void:
 	player = Vector2i(1, 1)
+	player_pos = Vector2(player) + Vector2(0.5, 0.5)
 	facing = Vector2i.RIGHT
 	clean_cells.clear()
 	dirty_count = 0
@@ -120,16 +122,15 @@ func _reset_board() -> void:
 			if rows[y][x] == ".":
 				dirty_count += 1
 	remaining = level_time
-	step_cooldown = 0.0
-	last_direction = Vector2i.ZERO
+	travel_direction = Vector2i.ZERO
 	# The spawn cell is initially clean; subsequent visits never count twice.
-	_paint(player)
+	_paint_overlap()
 
 
-func _paint(cell: Vector2i) -> void:
-	if rows[cell.y][cell.x] == "." and not clean_cells.has(cell):
-		clean_cells[cell] = true
-		dirty_count -= 1
+func _paint_overlap() -> void:
+	dirty_count -= Rules.paint_overlaps(rows, player_pos, clean_cells)
+	if dirty_count == 0 and phase == Phase.PLAYING:
+		phase = Phase.WON
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -264,17 +265,9 @@ func _physics_process(delta: float) -> void:
 		phase = Phase.LOST
 		_update_hud()
 		return
-	step_cooldown = maxf(0.0, step_cooldown - delta)
 	var direction := _direction()
-	if direction == Vector2i.ZERO:
-		last_direction = Vector2i.ZERO
-	else:
-		if direction != last_direction:
-			step_cooldown = 0.0
-		last_direction = direction
-		if step_cooldown <= 0.0:
-			_step(direction)
-			step_cooldown = STEP_INTERVAL
+	if direction != Vector2i.ZERO:
+		_move_input(direction, SPEED * delta)
 	_update_hud()
 
 
@@ -288,17 +281,37 @@ func _direction() -> Vector2i:
 	return Vector2i.DOWN if y > 0.0 else Vector2i.UP
 
 
-func _step(direction: Vector2i) -> void:
+func _move_input(direction: Vector2i, distance: float) -> void:
+	# When turning mid-cell, coast to the next center first so the turn is not missed.
+	if travel_direction != Vector2i.ZERO and travel_direction.x * direction.x + travel_direction.y * direction.y == 0:
+		var axis := player_pos.x if travel_direction.x != 0 else player_pos.y
+		var center := floorf(axis) + 0.5
+		if absf(axis - center) > 0.07:
+			if (axis - center) * (travel_direction.x + travel_direction.y) > 0.0:
+				center += float(travel_direction.x + travel_direction.y)
+			var to_center := absf(center - axis)
+			var used := minf(distance, to_center)
+			_move(travel_direction, used)
+			distance -= used
+			if distance <= 0.0 or absf((player_pos.x if travel_direction.x != 0 else player_pos.y) - center) > 0.07:
+				return
+	travel_direction = direction
+	_move(direction, distance)
+
+
+func _move(direction: Vector2i, distance: float) -> void:
+	# Sweep at sub-tile increments: painting happens on partial overlap, not tile centers.
 	facing = direction
-	var next := player + direction
-	if next.y < 0 or next.y >= rows.size() or next.x < 0 or next.x >= rows[0].length():
-		return
-	if rows[next.y][next.x] == "#":
-		return
-	player = next
-	_paint(player)
-	if dirty_count == 0:
-		phase = Phase.WON
+	var left := distance
+	while left > 0.00001 and phase != Phase.WON:
+		var step_size := minf(left, Rules.MAX_SWEEP)
+		var candidate := player_pos + Vector2(direction) * step_size
+		if not Rules.can_occupy(rows, candidate):
+			break
+		player_pos = candidate
+		player = Vector2i(floori(player_pos.x), floori(player_pos.y))
+		_paint_overlap()
+		left -= step_size
 	queue_redraw()
 
 
@@ -342,6 +355,6 @@ func _draw() -> void:
 				draw_rect(rect, Color("#8cd5a5"))
 			else:
 				draw_rect(rect, Color("#dd876f"))
-	var center := Vector2(origin + player * tile_size) + Vector2(tile_size / 2.0, tile_size / 2.0)
-	draw_circle(center, tile_size * 0.34, Color("#f7db76"))
+	var center := Vector2(origin) + player_pos * tile_size
+	draw_circle(center, tile_size * Rules.PLAYER_RADIUS, Color("#f7db76"))
 	draw_line(center, center + Vector2(facing) * tile_size * 0.28, Color("#354052"), 4.0)

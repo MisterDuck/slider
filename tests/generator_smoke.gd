@@ -34,7 +34,7 @@ func _run() -> void:
 			board._load_generated(preset, seed_number)
 			board.phase = 1 # PLAYING
 			for direction in result.witness:
-				board._step(direction)
+				board._move(direction, 1.0)
 			if board.dirty_count != 0 or board.phase != 3: # WON
 				_fail("The real game could not complete a certified level.")
 				return

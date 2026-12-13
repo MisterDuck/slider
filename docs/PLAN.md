@@ -1,6 +1,6 @@
 # Original tile-cleaning game — development plan
 
-Status: early graybox prototype. **Decision: build an original game**, with a new public-facing title to be selected before external promotion or builds. The existing `slider` repository name is only project shorthand. The current Godot 4.8 project implements one fixed tile-cleaning level plus deterministic, route-verified static generated levels in three sizes, keyboard/pad movement, seed entry/retry, timer, pause, and completion. Campaign progression, enemies, saves, art, and release builds remain planned work. See README for run and smoke-check commands.
+Status: early graybox prototype. **Decision: build an original game**, with a new public-facing title to be selected before external promotion or builds. The existing `slider` repository name is only project shorthand. The current Godot 4.8 project implements one fixed tile-cleaning level plus deterministic, route-verified static generated levels in three sizes, smooth keyboard/pad movement, overlap-threshold painting, seed entry/retry, timer, pause, and completion. Campaign progression, enemies, saves, art, and release builds remain planned work. See README for run and smoke-check commands.
 
 ## 1. Goal and scope
 
@@ -19,20 +19,24 @@ Build a polished, original single-player, top-down tile-cleaning arcade game for
 5. Open an asset register for art, audio, fonts, glyphs, promotional material, and outsourced contributions: creator, source URL, acquisition date, license/permission evidence, permitted use/modification, attribution, and final file path. Quarantine temporary/reference assets so they cannot enter builds accidentally.
 6. Write a one-page gameplay specification. Original rules are inspiration, not constraints; record deliberate PC behavior and prototype it rather than claiming historical fidelity.
 
+Visual notes from a sampled longplay are recorded in [video-observations.md](research/video-observations.md). The recording shows a fixed top HUD (score, remaining tiles, time, lives, bonus), a scrolling tiled viewport, contrasting blue and pink/red tile states, and a count dropping as tiles change. These are presentation references only: use distinct original artwork and UI, and do not infer exact hitboxes or tile thresholds from sampled frames.
+
 Reference starting points:
 
 - User-provided reference: https://segaretro.org/Slider (the page was inaccessible through an automated fetch at planning time).
 - Game Gear catalog and platform/level count: https://www.smspower.org/Games/Slider-GG
 - Contemporary Sega Force review, including mechanic descriptions: https://www.smspower.org/Reviews/Slider-GG-SegaForce
 - Community-made reference map index (Tom): https://www.smspower.org/Maps/Slider-GG
+- Sampled gameplay video: https://www.youtube.com/watch?v=TVL04b1iT_A
 
 ## 3. Design specification for the first playable
 
 ### Movement and camera
 
-- Use four-directional movement on a grid-aligned map, with smooth visual motion. Prototype discrete tile steps versus continuous sliding and select one in phase 0; keep a logical grid position independent of sprite interpolation. Prevent unintended diagonals and test buffered turns near corners.
+- Use continuous four-directional movement on a grid-aligned map, with a player footprint smaller than one tile and no diagonal travel. Prototype turning assistance near tile centers, reversible movement mid-tile, collision against adjacent walls, and controller/keyboard feel. Tune movement speed and turning from hands-on playtests.
 - Camera follows the player within map bounds. Before HUD work, pin a logical viewport, stretch/aspect policy, and whether wider screens show extra map or margins; render HUD in a screen-space CanvasLayer with safe margins. Test legibility at 720p, 1080p, 4K, and 16:10; integer pixel scaling is optional.
-- Define painting as a successful logical entry into an eligible dirty cell. If continuous movement is chosen, traverse every crossed cell in order even at maximum speed; do not paint on mere visual overlap. Settle the starting-cell rule in phase 0. Maintain a live eligible-dirty-cell count, updating it when gameplay creates/re-pollutes cells if that mechanic is included; walls, pits, hazards, and decorations never count. Show remaining progress; GameSession alone commits victory when the count reaches zero during an active level.
+- Keep the status HUD anchored while the board scrolls, as observed in the longplay; give remaining tiles and time strong priority, and introduce score/lives/bonus only when their systems exist. Use original UI layout, symbols, and colors, not copies of the reference frames.
+- Paint an eligible tile only after a configurable minimum fraction of the player's collision footprint overlaps that tile, rather than on first contact or only when centered. **Initial prototype choice:** square player footprint 0.68 tile wide; at least 60% of its area must lie on the tile. This is a tuning hypothesis based on player recollection, not a verified historical constant. The starting tile paints on spawn. At each physics tick, sweep small movement increments and evaluate all intersected tiles so fast motion cannot skip a tile. Test partial overlap just below/above threshold, blocked moves, reversal, and edge-of-map contacts. Maintain a live eligible-dirty-cell count, updating it when gameplay creates/re-pollutes cells if included; walls, pits, hazards, and decorations never count. Show remaining progress; GameSession alone commits victory when the count reaches zero during an active level.
 
 ### Time, combat, enemies, and items
 
@@ -55,7 +59,7 @@ Generated Mode offers **New Run** (fresh seed), **Retry** (same seed and options
 **Generator pipeline (fixed integer seed and version):**
 
 1. Sample map dimensions and a connected floor region from a seeded PRNG; ensure nonempty dirty-floor set, enough traversable cells to be interesting, a safe spawn, and spawn-to-floor access. Use original patterns/algorithms, not reference map data. Put score pickups only on accessible floor and never make them necessary to finish.
-2. Generate an explicit witness walk from spawn visiting every paintable cell at least once (e.g., depth-first traversal of a spanning tree with backtracking). Apply the same logical-entry/starting-cell painting rules as the game. Simulate the walk through production movement and painting rules to confirm dirty count reaches zero. Reject candidates that fail size, diversity, or validation limits.
+2. Generate an explicit witness walk from spawn visiting every paintable cell at least once (e.g., depth-first traversal of a spanning tree with backtracking). Simulate it through the **same continuous movement, wall collision, starting-cell and overlap-threshold painting rules** as the game; require dirty count zero. Reject candidates that fail size, diversity, or validation limits.
 3. Set time budget from the **simulated witness**, including turns/input cadence and an explicit safety margin (start at 2× measured active-play ticks, tune with human playtests). Set positive timer and caps on dimensions, map attempts, and generation time. No enemies or required items can invalidate the witness.
 4. On an attempt cap/failure, fall back deterministically for that seed/options to a simple connected original template and run the **same witness and timer verification**; never display an unverified map. If fallback fails too, show a recoverable error and offer New Run rather than starting an impossible stage.
 5. Present a completion screen with seed and result; allow another seed or replay. Seed entry validates range/version and labels versions clearly so shared seeds are reproducible.
@@ -103,7 +107,7 @@ docs/research/           # reference matrix and rules decisions
 .github/workflows/       # CI once the Godot project exists
 ```
 
-- `GameSession` alone commits timer, lives/retries, score, and terminal outcomes. `LevelController` reports cell changes, dirty count, hazards, and enemy events; UI listens for signals. At each active physics tick: resolve movement/cell entry and attacks, collect damage and timer changes, then commit **at most one** outcome. Initial PC rule: fatal damage takes precedence, then timeout (time <= 0), then all-clean victory; verify or consciously revise this at the phase-0 rules gate. Test last-tile entry coincident with death and time expiry.
+- `GameSession` alone commits timer, lives/retries, score, and terminal outcomes. `LevelController` reports overlap-threshold painting, dirty count, hazards, and enemy events; UI listens for signals. At each active physics tick: resolve swept movement/paint and attacks, collect damage and timer changes, then commit **at most one** outcome. Initial PC rule: fatal damage takes precedence, then timeout (time <= 0), then all-clean victory; verify or consciously revise this at the phase-0 rules gate. Test last-tile threshold crossing coincident with death and time expiry.
 - Pin a stable Godot 4 editor release and matching export templates. Use immutable level scenes/resources with `TileMapLayer` rendering and a separate per-run logical cell-state grid (dirty/clean/blocked/special); do not use animated sprite position as the painting authority. Validate spawn, time, unique immutable level ID, complete TileSet identifiers, and level-data schema before export. Add a basic connectivity check with prototype levels; expand to directed state traversal for one-way/ice mechanics before shipping them. This is a structural check, not a timed solution proof.
 - Save versioned settings, campaign progress, and generated-run seed/version/options or serialized map to a stable, explicitly named Godot `user://` directory independent of future branding changes. Use a temporary file, checked write, backup/replace and safe recovery on truncated/corrupt saves; define defaults, schema migrations, and retired/new level-ID behavior. Never write mutable saves into packaged game files.
 - Run gameplay on a fixed physics tick independent of render frame rate; use session tick-counted time and explicit pause-state handling rather than default `SceneTreeTimer` pause behavior. Document which animation/UI clocks continue while paused. Avoid per-frame allocation in the tile loop.
@@ -136,6 +140,6 @@ Approximate first-release engineering/level-design total: **11–20 weeks** of f
 1. Document original movement/painting, starting tile, same-tick outcomes, combat, and score rules; optionally record source observations in `docs/research/reference-matrix.md` without importing any source assets or maps.
 2. Choose a distinct public title and visual identity; start the original-asset register. Identify who will produce final art/audio and sample that pipeline.
 3. Pin Godot/editor export-template versions; scaffold level schema, validator, test harness, input contexts, desktop export presets, `.gitignore`, and bootable title screen.
-4. Implement graybox level 1 with logical tile entry, dirty count, timer, camera, and win/retry transitions; verify by controller-only play and boundary tests.
+4. Implement graybox level 1 with swept movement, overlap-based painting, dirty count, timer, camera, and win/retry transitions; verify by controller-only play and boundary tests.
 5. Add the slice's patrol enemy, score pickup, basic attack, and two more levels; log pad/OS results and playtest movement before scaling content.
 6. Prototype seeded generation on the same level schema; simulate a completion witness under the final movement rules before adding obstacles or more presets.
