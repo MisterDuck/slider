@@ -7,11 +7,11 @@ This is a separate runtime experiment, not the rejected V3 composition or a fina
 - materials.png (480×384): flat grass/stone underlay, paired states; finer clusters, subtle mineral seams.
 - foliage.png (512×384): clean leaf silhouettes and connected panels.
 - backdrop.png (256×128): dark vegetation, no flower stripes.
-- decorations.png (256×64): eight 32px paired sprites. 0–2 flat flowers, 3 leaf litter, 4–5 raised rocks, 6–7 vines.
-- decoration_layer.gd: independent deterministic world-cell seed and editable percentage constants. Flowers 20%, litter 8%, interior blocked rock 24%, vine 30% of wall slots not occupied by rocks. Floor ornaments get bounded position jitter; never spawn raised ornaments on floor.
+- decorations.png (448×64): fourteen 32px paired sprites. 0–2 and 11–12 flat flowers, 3 leaf litter, 4–5 raised rocks, 6–7 vines, 8–10 embedded pebbles, 13 clover.
+- decoration_layer.gd: independent deterministic world-cell seed and editable percentage constants. Flowers 20%, litter 8%, pebbles 18%, clover 6%, interior blocked rock 24%, single vines 30% of remaining wall slots, long vines 65% of eligible wall groups. Floor ornaments get bounded position jitter; never spawn raised ornaments on floor.
 - build_pack.cjs: deterministic generator; run `node build_pack.cjs` in this folder. Preview uses atlas pieces; not a Godot screenshot.
 
-From default SNES V2, T/controller Y selects Layered, then Classic, then V2. U disables/enables decorations; I reshuffles decorative placements only. Both preserve underlay, camera, timer, objectives, lives and RNG. Config survives retries in the session; no persistence. Existing restoration masks/fades still apply. Godot runtime not verified; review the bare material first with U, then decoration density before committing to final art.
+From default Layered, T/controller Y selects Classic, then SNES V2, then Layered. U disables/enables decorations; I reshuffles decorative placements only. Both preserve underlay, camera, timer, objectives, lives and RNG. Config survives retries in the session; no persistence. Existing restoration masks/fades still apply. Godot runtime not verified; review the bare material first with U, then decoration density before committing to final art.
 
 
 ## Expanded decorations
