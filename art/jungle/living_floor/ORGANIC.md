@@ -22,3 +22,7 @@ The in-game screenshot showed noticeably repeated root and stone compositions. T
 
 ## Rounded restoration corners
 Exposed convex corners now use a small rounded profile derived from the existing irregular side margins. Radius shrinks as side neighbors restore; fully joined sides, diagonal bridges and concave notch handling are retained. The four-native-pixel maximum radius preserves the seven-pixel mask-cache border. No changes to the grey or living source images, tile state, collision or fade duration. USE_ROUNDED_RESTORATION false compares the previous shape. Added corner profile and opaque-center assertions; Godot tests and visual confirmation pending.
+
+
+## Broader diagonal joins
+User's second in-game screenshot showed improved diagonal connectivity but still insufficient visual clarity. The diagonal bridge now has broader shoulders: eight fully colored native pixels along each incident edge instead of three, with a tapered falloff into the existing mask. It ends before the side midpoint and stays entirely inside restored tiles. Two purely diagonal squares geometrically meet at a point; a genuinely continuous wider band across the other two squares would require coloring unactivated ground, which is deliberately avoided. No material, collision, fade or cache-border changes. USE_BROAD_DIAGONAL_JOINS permits comparison. Added shoulder-width assertions in all four directions; runtime tests and user review pending.

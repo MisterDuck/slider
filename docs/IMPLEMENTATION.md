@@ -223,3 +223,8 @@ Following the diagonal restoration fix, continued floor polish by replacing the 
 ### Rounded jungle restoration corner polish
 
 Rounded exposed convex corners using a maximum four-native-pixel arc applied to the existing irregular edge margins. Radius shrinks with orthogonal neighbor fade, while diagonal bridges and concave notch closure remain intact. The existing mask border remains valid: at center distance 7.5, maximum margin 5.7 leaves at least 1.8px inside both edges, so the minimum rounded signed distance is 4 - sqrt(2*2.2^2) > 0.65. Independent JavaScript sampling across the allowed margin extremes verified opaque interior and unchanged side midpoints. Added profile and cache-interior smoke assertions. No gameplay or source artwork changes. Godot runtime and user visual review pending. Updated CURRENT_STATUS.md.
+
+
+### Diagonal readability follow-up
+
+User provided a new runtime screenshot and reported the previous joins look a little better but remain hard to distinguish. Broadened the diagonal bridge shoulders (full-strength width 7.5 native px in the cross-distance formula, soft falloff to 11.5; reach starts tapering at sum-distance 13 and ends at 16). Independent JavaScript evaluation found eight fully covered pixels per incident edge instead of three, and 73 fully covered bridge-component pixels instead of 28; side midpoint influence remains zero. Added shoulder tests in all four orientations. Actual visual result and performance still need Godot review. No coloring of unactivated tiles, changes to material layout or gameplay. Updated handoff and renderer guide.

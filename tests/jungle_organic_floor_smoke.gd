@@ -47,6 +47,15 @@ func _run() -> void:
 		if Art.mask_alpha(diagonal, opposite, Art.join_key(rows, clean, fades, diagonal)) < 0.99:
 			_fail("Both diagonal floor corners must connect.")
 			return
+		if Art.USE_BROAD_DIAGONAL_JOINS:
+			# Both shoulders extend eight native pixels along the incident
+			# edges, not merely the original three-pixel narrow corner tip.
+			for offset in range(8):
+				var shoulder_x := corner - Vector2i(direction.x * offset, 0)
+				var shoulder_y := corner - Vector2i(0, direction.y * offset)
+				if Art.mask_alpha(center, shoulder_x, diagonal_key) < 0.99 or Art.mask_alpha(center, shoulder_y, diagonal_key) < 0.99:
+					_fail("Diagonal connection must have broad colored shoulders.")
+					return
 		if Art.mask_alpha(center, midpoint, diagonal_key) != Art.mask_alpha(center, midpoint, key):
 			_fail("Diagonal bridge must not change the unrelated side midpoint.")
 			return

@@ -12,6 +12,7 @@ const USE_VARIED_PATCH_LAYOUT := true # false restores the original repeating ma
 const JOIN_STEPS := 3
 const USE_ROUNDED_RESTORATION := true # false compares the previous exposed corner shape
 const CORNER_RADIUS := 4.0
+const USE_BROAD_DIAGONAL_JOINS := true # compare against the original narrow diagonal bridge
 const CACHE_LIMIT := 1536
 # Maximum margin = 3.7 + 1.1 + 0.9, plus 0.65 for antialiasing.
 # At pixel-center distance >= 7.5, every edge and corner is opaque.
@@ -150,8 +151,11 @@ static func mask_alpha(cell: Vector2i, pixel: Vector2i, key: int) -> float:
 			# Add a tapered diagonal connection from the shared corner to the
 			# opaque interior. Max (not min) actually fills the missing color.
 			# Only this restored cell is drawn; untouched neighbors stay gray.
-			var reach := 1.0 - smoothstep(12.0, 16.0, float(corners[i]))
-			var breadth := 1.0 - smoothstep(2.5, 6.5, float(cross[i]))
+			# Broader shoulders make diagonal paths readable at gameplay scale.
+			# End the influence before the side midpoint; never color an
+			# unactivated neighboring tile to manufacture a wider connection.
+			var reach := 1.0 - smoothstep(13.0 if USE_BROAD_DIAGONAL_JOINS else 12.0, 16.0, float(corners[i]))
+			var breadth := 1.0 - smoothstep(7.5 if USE_BROAD_DIAGONAL_JOINS else 2.5, 11.5 if USE_BROAD_DIAGONAL_JOINS else 6.5, float(cross[i]))
 			alpha = maxf(alpha, reach * breadth * float(level) / JOIN_STEPS)
 	return alpha
 
