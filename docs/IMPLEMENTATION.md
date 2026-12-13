@@ -58,7 +58,11 @@ godot --headless --path . --script res://tests/generator_smoke.gd
 
 The old tests explicitly check score, fixed clocks, old spawner cadence, fixed map height and timeout Phase.LOST; baseline tests are not assertions of final design. Replace obsolete expectations in the phase that changes them, without deleting valid regression coverage. Existing test coverage includes overlap/fades/collision, normalized diagonals, pause, completion, camera bounds, campaign retry/game over, code validation, projectile speed/cooldown/viewport, 96 deterministic generated maps and seed entry. These are test scripts observed in the repo; not tests run by this audit.
 
-## Artwork progress — jungle v2 visual slice
+## Artwork progress — jungle v3 visual slice
+
+After the user's running v2 screenshot review, v3 retains the approved 32px floor and 64px/12×12 presentation, adds eight standalone jungle obstacle designs and four-cell border panels, and replaces the enlarged legacy character with a provisional 24-frame native mascot atlas. The split active HUD now shows level/time/lives, remaining tiles and a basic weapon icon, no visible score. Existing score state is still present internally pending Phase 1 cleanup; no fake effects or unimplemented gameplay. [Integration and comparison guide](../art/jungle/v3/README.md). Verified 106,496 committed pixels, matched palette pairs and 24 distinct frames; Godot test execution and user visual approval remain pending. The user previously verified v2 running in Godot.
+
+## Artwork progress — jungle v2 visual slice (historical)
 
 The user approved upgrading presentation to native 32px art and 64px displayed cells, with the same 12×12 gameplay viewport and tile-based simulation. V2 assets and reversible renderer are integrated on main: [jungle v2 guide](../art/jungle/v2/README.md). Eight matched ground variants, eight matched wall bases, eight matched transparent canopy variants, four two-cell canopy pairs, eight decorative sprites, and one east-facing chameleon candidate. Project design canvas 1024×896. Existing animated mascot temporarily enlarged; replacement art not yet approved. Static PNG/source checks passed for 82,944 pixels; engine compile/import, gameplay smoke tests and user screenshot review pending. Both modes use the draft look; old terrain renderer can be toggled for comparison. No simulation changes.
 

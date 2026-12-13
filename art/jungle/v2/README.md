@@ -1,5 +1,7 @@
 # Tropical Jungle v2 — 32px layered visual slice
 
+> The current default uses [v3 obstacle, mascot and HUD art](../v3/README.md), retaining v2 ground textures and board geometry. This document records the earlier comparison version.
+
 **Status:** draft integrated for in-engine review. User approved proceeding with the 32px/64px rendering direction after reviewing the first jungle screenshot. The native assets are real runtime textures, not generated concept images. Neither the new look nor mascot has final visual approval.
 
 ![Board preview](board_preview.png)
