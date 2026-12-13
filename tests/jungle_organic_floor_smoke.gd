@@ -61,6 +61,51 @@ func _run() -> void:
 			return
 		clean.erase(diagonal)
 		fades.erase(diagonal)
+	# Each gray corner bridges two real restored side-neighbors; neither
+	# donor alone, non-floor scenery, nor a diagonal-only donor qualifies.
+	for corner_index in range(4):
+		var d := Art.DIRS[corner_index + 4]
+		var h := center + Vector2i(d.x, 0)
+		var v := center + Vector2i(0, d.y)
+		var pair := {h: true, v: true}
+		var pair_fades := {h: 1.0, v: 1.0}
+		if Art.corner_bleed_strength(rows, pair, pair_fades, center, corner_index) != 1.0 or pair.has(center):
+			_fail("Gray corner must bridge the restored pair without activating the target.")
+			return
+		var opposite_corner := 3 - corner_index
+		if Art.corner_bleed_strength(rows, pair, pair_fades, center, opposite_corner) != 0.0:
+			_fail("Unrelated gray corner must not receive a bridge.")
+			return
+		pair_fades[v] = 0.5
+		var strength := Art.corner_bleed_strength(rows, pair, pair_fades, center, corner_index)
+		if strength <= 0.0 or strength >= 1.0:
+			_fail("Corner bleed must follow the weaker donor fade.")
+			return
+		pair.erase(v)
+		if Art.corner_bleed_strength(rows, pair, pair_fades, center, corner_index) != 0.0:
+			_fail("One restored donor must not create a corner bridge.")
+			return
+		var corner_pixel := Vector2i(0 if d.x < 0 else 31, 0 if d.y < 0 else 31)
+		if Art.corner_bleed_alpha(center, corner_pixel, corner_index) < 0.99:
+			_fail("The shared intersection must be fully connected.")
+			return
+		for y in range(32):
+			for x in range(32):
+				var pixel := Vector2i(x, y)
+				var delta := pixel - Art.corner_bleed_origin(corner_index)
+				if (delta.x < 0 or delta.y < 0 or delta.x >= Art.BLEED_SIZE or delta.y >= Art.BLEED_SIZE) and Art.corner_bleed_alpha(center, pixel, corner_index) != 0.0:
+					_fail("Corner bleed must remain in its small corner patch.")
+					return
+	# Non-floor donors or targets never qualify, even if supplied as clean.
+	var blocked_donor_rows: Array[String] = ["#####", "#.#.#", "#...#", "#...#", "#####"]
+	var top := center + Vector2i.UP
+	var left := center + Vector2i.LEFT
+	if Art.corner_bleed_strength(blocked_donor_rows, {top: true, left: true}, {top: 1.0, left: 1.0}, center, 0) != 0.0:
+		_fail("Wall must not supply corner color.")
+		return
+	if Art.corner_bleed_strength(rows, {}, {}, Vector2i.ZERO, 3) != 0.0:
+		_fail("Non-floor target must not receive corner color.")
+		return
 	var wall_rows: Array[String] = ["#####", "#...#", "#...#", "#..##", "#####"]
 	if Art.mask_alpha(center, Vector2i(31, 31), Art.join_key(wall_rows, clean, fades, center)) > 0.01:
 		_fail("Diagonal wall must not create a floor restoration bridge.")
@@ -130,6 +175,11 @@ func _run() -> void:
 	if renderer._masked_for(center, base, 65535) != base["live"]:
 		_fail("Fully joined cell should reuse its unmasked live texture.")
 		return
+	for corner_index in range(4):
+		var texture := renderer._corner_bleed_for(center, base, corner_index)
+		if texture.get_size() != Vector2(Art.BLEED_SIZE, Art.BLEED_SIZE) or texture != renderer._corner_bleed_for(center, base, corner_index):
+			_fail("Corner overlay must use a small reusable cached texture.")
+			return
 	# Compare the optimized mask against the original per-pixel formula.
 	for sample_key in [0, 1, 2, 3, 255, 768, 3072, 12288, 49152, 21845, 43690, 65534]:
 		var masked := renderer._masked_for(center, base, sample_key).get_image()

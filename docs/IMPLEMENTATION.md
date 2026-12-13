@@ -228,3 +228,8 @@ Rounded exposed convex corners using a maximum four-native-pixel arc applied to 
 ### Diagonal readability follow-up
 
 User provided a new runtime screenshot and reported the previous joins look a little better but remain hard to distinguish. Broadened the diagonal bridge shoulders (full-strength width 7.5 native px in the cross-distance formula, soft falloff to 11.5; reach starts tapering at sum-distance 13 and ends at 16). Independent JavaScript evaluation found eight fully covered pixels per incident edge instead of three, and 73 fully covered bridge-component pixels instead of 28; side midpoint influence remains zero. Added shoulder tests in all four orientations. Actual visual result and performance still need Godot review. No coloring of unactivated tiles, changes to material layout or gameplay. Updated handoff and renderer guide.
+
+
+### Approved diagonal corner bleed
+
+User requested slight visual extension into the two intervening unactivated squares for a truly connected diagonal path. Implemented small cached 8×8 native-pixel corner overlays, sampling each target cell's own live material with a bounded irregular radial mask. Requires two actual restored side neighbors per corner, follows the weaker donor fade and fades away as target restoration progresses. No logical paint/count/collision change, no wall/portal donors, no propagation or center/side-midpoint color. Added four-corner eligibility, fade, bounds and texture reuse assertions. Updated GAME_SPEC.md, CURRENT_STATUS.md and renderer guide. Godot runtime and visual review pending.

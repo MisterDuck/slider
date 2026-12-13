@@ -13,6 +13,8 @@ const JOIN_STEPS := 3
 const USE_ROUNDED_RESTORATION := true # false compares the previous exposed corner shape
 const CORNER_RADIUS := 4.0
 const USE_BROAD_DIAGONAL_JOINS := true # compare against the original narrow diagonal bridge
+const USE_DIAGONAL_CORNER_BLEED := true # visual hint only; no objective state changes
+const BLEED_SIZE := 8 # native pixels; small corner patch, never reaches the midpoint
 const CACHE_LIMIT := 1536
 # Maximum margin = 3.7 + 1.1 + 0.9, plus 0.65 for antialiasing.
 # At pixel-center distance >= 7.5, every edge and corner is opaque.
@@ -23,6 +25,7 @@ var atlas_image: Image
 var base_cache: Dictionary = {}
 var edge_cache: Dictionary = {}
 var patch_layout_cache: Dictionary = {}
+var corner_bleed_cache: Dictionary = {}
 
 
 static func material_column(anchor: Vector2i) -> int:
@@ -63,7 +66,7 @@ static func tile_at(rows: Array[String], cell: Vector2i) -> String:
 
 static func join_level(rows: Array[String], clean: Dictionary, fades: Dictionary, cell: Vector2i) -> int:
 	# Walls and other non-required cells don't leave gray gaps along their edges.
-	# Unrestored floor never receives color from a restored neighbor.
+	# Logical join levels ignore the visual-only corner bleed overlay.
 	if tile_at(rows, cell) != ".":
 		return JOIN_STEPS
 	if not clean.has(cell):
@@ -150,10 +153,10 @@ static func mask_alpha(cell: Vector2i, pixel: Vector2i, key: int) -> float:
 		elif level > 0:
 			# Add a tapered diagonal connection from the shared corner to the
 			# opaque interior. Max (not min) actually fills the missing color.
-			# Only this restored cell is drawn; untouched neighbors stay gray.
+			# This mask stays inside its own tile; corner hints are a separate pass.
 			# Broader shoulders make diagonal paths readable at gameplay scale.
-			# End the influence before the side midpoint; never color an
-			# unactivated neighboring tile to manufacture a wider connection.
+			# End the influence before the side midpoint; the separate
+			# corner overlay handles the small approved spill into gray floor.
 			var reach := 1.0 - smoothstep(13.0 if USE_BROAD_DIAGONAL_JOINS else 12.0, 16.0, float(corners[i]))
 			var breadth := 1.0 - smoothstep(7.5 if USE_BROAD_DIAGONAL_JOINS else 2.5, 11.5 if USE_BROAD_DIAGONAL_JOINS else 6.5, float(cross[i]))
 			alpha = maxf(alpha, reach * breadth * float(level) / JOIN_STEPS)
@@ -176,6 +179,7 @@ func _base_for(cell: Vector2i) -> Dictionary:
 		base_cache.clear()
 		edge_cache.clear()
 		patch_layout_cache.clear()
+		corner_bleed_cache.clear()
 	var gray := Image.create(NATIVE, NATIVE, false, Image.FORMAT_RGBA8)
 	var living := Image.create(NATIVE, NATIVE, false, Image.FORMAT_RGBA8)
 	for y in range(NATIVE):
@@ -226,6 +230,79 @@ func _masked_for(cell: Vector2i, base: Dictionary, key: int) -> Texture2D:
 	return tex
 
 
+# A gray floor corner can bridge a diagonally touching restored pair only
+# when BOTH incident side neighbors are actual restored floor. Walls and
+# portals do not qualify. Read simulation state, never modify it.
+static func corner_bleed_strength(rows: Array[String], clean: Dictionary, fades: Dictionary, cell: Vector2i, corner: int) -> float:
+	if tile_at(rows, cell) != ".":
+		return 0.0
+	var direction := DIRS[corner + 4]
+	var horizontal := cell + Vector2i(direction.x, 0)
+	var vertical := cell + Vector2i(0, direction.y)
+	if tile_at(rows, horizontal) != "." or tile_at(rows, vertical) != ".":
+		return 0.0
+	if not clean.has(horizontal) or not clean.has(vertical):
+		return 0.0
+	var shared_fade := minf(float(fades.get(horizontal, 0.0)), float(fades.get(vertical, 0.0)))
+	# Start after the neighboring restoration has begun, then smoothly grow
+	# with the weaker donor. Never treat the overlay as another donor.
+	return smoothstep(0.25, 1.0, clampf(shared_fade, 0.0, 1.0))
+
+
+static func corner_bleed_origin(corner: int) -> Vector2i:
+	var direction := DIRS[corner + 4]
+	return Vector2i(0 if direction.x < 0 else NATIVE - BLEED_SIZE, 0 if direction.y < 0 else NATIVE - BLEED_SIZE)
+
+
+static func corner_bleed_alpha(cell: Vector2i, pixel: Vector2i, corner: int) -> float:
+	var direction := DIRS[corner + 4]
+	var dx := float(pixel.x) + 0.5 if direction.x < 0 else NATIVE - float(pixel.x) - 0.5
+	var dy := float(pixel.y) + 0.5 if direction.y < 0 else NATIVE - float(pixel.y) - 0.5
+	if dx >= BLEED_SIZE or dy >= BLEED_SIZE:
+		return 0.0
+	# A gently uneven quarter-circle, opaque near the intersection and
+	# transparent before the edge of the 8x8 patch. Use world coordinates.
+	var world := cell * NATIVE + pixel
+	var radius := 7.0 + 0.45 * sin(float(world.x) * 0.71 + float(world.y) * 0.49)
+	return 1.0 - smoothstep(radius - 2.3, radius, Vector2(dx, dy).length())
+
+
+func _corner_bleed_for(cell: Vector2i, base: Dictionary, corner: int) -> Texture2D:
+	var key := Vector3i(cell.x, cell.y, corner)
+	if corner_bleed_cache.has(key):
+		return corner_bleed_cache[key]
+	var origin := corner_bleed_origin(corner)
+	var living: Image = base["image"]
+	var img := Image.create(BLEED_SIZE, BLEED_SIZE, false, Image.FORMAT_RGBA8)
+	for y in range(BLEED_SIZE):
+		for x in range(BLEED_SIZE):
+			var pixel := origin + Vector2i(x, y)
+			var color := living.get_pixelv(pixel)
+			color.a = corner_bleed_alpha(cell, pixel, corner)
+			img.set_pixel(x, y, color)
+	var texture := ImageTexture.create_from_image(img)
+	corner_bleed_cache[key] = texture
+	return texture
+
+
+func _draw_corner_bleed(canvas: CanvasItem, rows: Array[String], clean: Dictionary, fades: Dictionary, cell: Vector2i, base: Dictionary, dest: Rect2, viewport: Rect2, amount: float) -> void:
+	if not USE_DIAGONAL_CORNER_BLEED or amount >= 1.0:
+		return
+	for corner in range(4):
+		# If this tile starts restoring, fade its hint into its normal
+		# restoration rather than abruptly removing the hint on activation.
+		var strength := corner_bleed_strength(rows, clean, fades, cell, corner) * (1.0 - amount)
+		if strength <= 0.0:
+			continue
+		var origin := Vector2(corner_bleed_origin(corner))
+		var patch := Rect2(dest.position + origin / NATIVE * dest.size, dest.size * (float(BLEED_SIZE) / NATIVE))
+		var clipped := patch.intersection(viewport)
+		if not clipped.has_area():
+			continue
+		var src := Rect2((clipped.position - patch.position) / patch.size * BLEED_SIZE, clipped.size / patch.size * BLEED_SIZE)
+		canvas.draw_texture_rect_region(_corner_bleed_for(cell, base, corner), clipped, src, Color(1.0, 1.0, 1.0, strength), false, true)
+
+
 func draw_floor(canvas: CanvasItem, rows: Array[String], clean: Dictionary, fades: Dictionary, cell: Vector2i, dest: Rect2, viewport: Rect2, fade: float) -> void:
 	var clipped := dest.intersection(viewport)
 	if not clipped.has_area():
@@ -238,3 +315,4 @@ func draw_floor(canvas: CanvasItem, rows: Array[String], clean: Dictionary, fade
 		canvas.draw_texture_rect_region(base["gray"], clipped, src, Color.WHITE, false, true)
 	if amount > 0.0:
 		canvas.draw_texture_rect_region(_masked_for(cell, base, key), clipped, src, Color(1.0, 1.0, 1.0, amount), false, true)
+	_draw_corner_bleed(canvas, rows, clean, fades, cell, base, dest, viewport, amount)
