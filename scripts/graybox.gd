@@ -96,7 +96,7 @@ const LEVELS := [
 	# Optional hazards and platform crossing, with ordinary bypasses.
 	{"width": 24, "walls": [Vector3i(17, 3, 3), Vector3i(18, 7, 2)], "time": 240.0,
 		"terrain": [
-			{"kind": "explosive", "rect": Rect2i(4, 1, 3, 2)},
+			{"kind": "explosive", "rect": Rect2i(5, 1, 3, 2)},
 			{"kind": "gap", "rect": Rect2i(4, 8, 5, 2)},
 		],
 		"platforms": [

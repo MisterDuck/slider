@@ -38,7 +38,7 @@ func _run() -> void:
 				_fail("All ordinary required floor must remain reachable after the chain.")
 				return
 	var dirty: int = game.dirty_count
-	var first := Vector2i(4, 1)
+	var first := Vector2i(5, 1)
 	if not floor_state.arm(first) or floor_state.arm(first):
 		_fail("Entry fuse must arm once.")
 		return
@@ -50,7 +50,7 @@ func _run() -> void:
 		_fail("First explosion must occur at the one-second deadline.")
 		return
 	game._resolve_explosions(destroyed)
-	if game.dirty_count != dirty - 1 or game.enemy_rows[1][4] != "#":
+	if game.dirty_count != dirty - 1 or game.enemy_rows[1][5] != "#":
 		_fail("Destruction must resolve objective and block ordinary enemy navigation.")
 		return
 	destroyed = floor_state.tick_fuses(0.25)
@@ -63,7 +63,8 @@ func _run() -> void:
 	if floor_state.holes.size() != 16 or game.dirty_count != dirty - 6:
 		_fail("Chain must resolve each explosive once and leave six holes.")
 		return
-	game._resolve_explosions([first] as Array[Vector2i])
+	var repeated: Array[Vector2i] = [first]
+	game._resolve_explosions(repeated)
 	if game.dirty_count != dirty - 6:
 		_fail("Repeated destruction must not double-count.")
 		return
@@ -72,12 +73,12 @@ func _run() -> void:
 	if floor_state.holes.size() != 10 or not floor_state.fuses.is_empty() or game.dirty_count != dirty:
 		_fail("Retry must restore all explosive tiles and objectives.")
 		return
-	game.player_pos = Vector2(4.5, 1.5)
+	game.player_pos = Vector2(5.5, 1.5)
 	game._paint_overlap()
 	var painted_count: int = game.dirty_count
 	floor_state.arm(first)
 	game.player_pos = Vector2(2.5, 1.5)
-	game.enemy_system.spawn_puff(game.rows, Vector2(4.5, 1.5))
+	game.enemy_system.spawn_puff(game.rows, Vector2(5.5, 1.5))
 	game._resolve_explosions(floor_state.tick_fuses(1.0))
 	if game.dirty_count != painted_count or not game.enemy_system.enemies.is_empty():
 		_fail("Blast must kill enemy and not count previously painted floor twice.")
@@ -109,7 +110,7 @@ func _run() -> void:
 		return
 	game._reset_board()
 	game.phase = 1
-	game.player_pos = Vector2(4.5, 1.5)
+	game.player_pos = Vector2(5.5, 1.5)
 	game.effects["barrier"] = 20.0
 	stock = game.lives
 	game._visit_dynamic_floor()
