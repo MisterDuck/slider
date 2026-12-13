@@ -1,6 +1,8 @@
 extends RefCounted
 ## Native art crossing cell boundaries, without altering tile identity or collision.
 const V3 = preload("res://art/jungle/v3/jungle_renderer.gd")
+const LivingFloor = preload("res://art/jungle/living_floor/living_renderer.gd")
+const USE_LIVING_FLOOR := true # false restores v6 floor; other art is unchanged
 const USE_MATCHED_PALETTE := true # false compares original v5 floor and corner joins
 const FLOOR_V5: Texture2D = preload("res://art/jungle/floor_v5/floor.png")
 const FLOOR: Texture2D = preload("res://art/jungle/palette_v6/floor.png")
@@ -64,6 +66,9 @@ static func draw_state_pair(canvas: CanvasItem, texture: Texture2D, dest: Rect2,
 
 
 static func draw_floor(canvas: CanvasItem, rows: Array[String], cell: Vector2i, dest: Rect2, viewport: Rect2, fade: float) -> void:
+	if USE_LIVING_FLOOR:
+		LivingFloor.draw_floor(canvas, cell, dest, viewport, fade)
+		return
 	var anchor := floor_anchor(rows, cell)
 	if anchor.x >= 0:
 		var local := cell - anchor

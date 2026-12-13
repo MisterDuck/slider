@@ -58,7 +58,11 @@ godot --headless --path . --script res://tests/generator_smoke.gd
 
 The old tests explicitly check score, fixed clocks, old spawner cadence, fixed map height and timeout Phase.LOST; baseline tests are not assertions of final design. Replace obsolete expectations in the phase that changes them, without deleting valid regression coverage. Existing test coverage includes overlap/fades/collision, normalized diagonals, pause, completion, camera bounds, campaign retry/game over, code validation, projectile speed/cooldown/viewport, 96 deterministic generated maps and seed entry. These are test scripts observed in the repo; not tests run by this audit.
 
-## Artwork progress — palette and corner polish v6
+## Artwork progress — living jungle floor
+
+User requested multiple distinct floor materials and more than a hue change. New [living floor pack](../art/jungle/living_floor/README.md) adds five cosmetic families, two 3×3 compositions each, independently drawn grayscale dormant and natural-color restored artwork with new vegetation. Stable irregular regional mapping, independent tile fades, no gameplay changes. V6 floor remains a comparison; runtime verification and visual approval pending.
+
+## Artwork progress — palette and corner polish v6 (historical)
 
 User requested closer palette harmony while retaining distinct walkable floor and border. New [v6 palette and corners](../art/jungle/palette_v6/README.md) preserves v5 grayscale artwork, shifts the restored floor and roots toward cooler leaf-green, and uses four dedicated corner joins at the actual map ends. Current scenery, camera and gameplay are unchanged. Static floor luminance comparison passed; engine tests and in-game review pending.
 
