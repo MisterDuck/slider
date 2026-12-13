@@ -335,3 +335,7 @@ Static follow-up: independent placement simulation sampled 10,000 floor cells an
 
 ### Layered decoration visibility pass
 User screenshot reported sparse appearance. Increased floor decoration occupancy to 78% from 52%, with larger multi-bloom clusters, clearly visible flat round warm-gray/tan pebbles, leaf litter and clover. Preserved existing material textures, walls and continuous vines; gray unrestored floor remains undecorated. Rebuilt decoration atlas and preview, updated density regression. No gameplay changes. Local Godot visual review and smoke execution pending.
+
+
+### World-space decoration continuity
+User reported remaining single-tile appearance. Floor decorations now share deterministic 64px world-space cluster anchors, 3–5 jittered motifs with occasional mixed variants and exact source intersection across tile boundaries. 78% anchor occupancy replaces individual tile occupancy. Existing restoration masks determine visible portion; no raised floor obstacles. Continuous wall vines use 85% group placement and more distinct stems. Regression verifies shared stamp coordinates, actual visible pixels on both sides of a seam and connected vine edges in both orientations. Native asset generation only, no Godot execution.

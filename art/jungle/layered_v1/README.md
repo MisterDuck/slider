@@ -19,3 +19,6 @@ Layered is the provisional default. T/Y cycles Layered → Classic → SNES V2 �
 
 ### Density and visibility pass
 User screenshot showed decoration coverage looked sparse. Raised restored-floor decoration occupancy from 52% to 78%, enlarged flat flower clusters and clover, and replaced nearly grass-colored pebble marks with larger warm gray/tan circular marks. No cast shadows, bevels or dark outlines on floor motifs. Existing bare material, wall artwork, vine panels and controls unchanged. Unrestored floor remains deliberately neutral. Visual review pending.
+
+### World-space decoration clusters
+Floor decorations now use deterministic 64px world anchors (78% of anchors populated), each generating 3–5 motifs with irregular offsets and occasional mixed variants. Stamps may span tile boundaries and are clipped by the existing restoration mask; wall substrate uses the bare material. The former 78% per-tile occupancy is no longer the density metric. Long-vine placement increases to 85% of eligible wall groups, with contrasting continuous stems and brighter leaves. No collision changes; engine review pending.

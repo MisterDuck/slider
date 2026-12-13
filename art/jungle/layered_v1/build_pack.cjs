@@ -146,12 +146,12 @@ for(let len=2;len<=4;len++)for(let variant=0;variant<2;variant++){
    pts.push([x,y]);
  }
  pts.push([w-4,16+5*Math.sin((w-4)*.095+variant*1.8)+3*Math.sin((w-4)*.21+variant)]);
- // Continuous green vine, two-tone stem, sparse varied leaves. Avoid
+ // Continuous ochre-green vine, two-tone stem, sparse varied leaves. Avoid
  // tree-trunk-sized brown bands, and keep all art within blocked cells.
  for(let k=1;k<pts.length;k++){
-   line(a,...pts[k-1],...pts[k],2,2);
-   line(a,pts[k-1][0],pts[k-1][1]-1,pts[k][0],pts[k][1]-1,5,1);
-   line(a,pts[k-1][0],pts[k-1][1]-2,pts[k][0],pts[k][1]-2,7,0);
+   line(a,...pts[k-1],...pts[k],16,2);
+   line(a,pts[k-1][0],pts[k-1][1]-1,pts[k][0],pts[k][1]-1,18,1);
+   line(a,pts[k-1][0],pts[k-1][1]-2,pts[k][0],pts[k][1]-2,19,0);
  }
  for(let x=10;x<w-8;x+=13){
    const y=16+5*Math.sin(x*.095+variant*1.8)+3*Math.sin(x*.21+variant);
@@ -179,7 +179,19 @@ for(let y=0;y<8;y++)for(let x=0;x<12;x++){
  let wall=x===0||x===11||y===0||y===7||(x===4&&y===2)||(x===7&&y===5);
  let live=x<6;let col=(x%2===0?0:1);let mat=sub(materials,col*96+(x%3)*32,(live?192:0)+(y%3)*32,32,32);copy(mat,preview,x*32,y*32);
  if(wall){rect(preview,x*32,y*32,32,32,2);let z=sub(foliage,((x+y*3)%8)*32,0,32,32);copy(z,preview,x*32,y*32,false,true);if((x+y*7)%5===0)copy(sub(decor,((x+y)%2+6)*32,0,32,32),preview,x*32,y*32,false,true);if(x===4&&y===2||x===7&&y===5)copy(sub(decor,4*32,0,32,32),preview,x*32,y*32,false,true);}
- else if(live&&(x*7+y*13)%5!==0)copy(sub(decor,[0,1,2,3,8,9,10,11,12,13][(x+y*3)%10]*32,32,32,32),preview,x*32,y*32,false,true);
+}
+for(const [cx,cy,kind] of [[65,80,0],[139,65,9],[91,160,11],[151,197,13]]){
+ for(const [dx,dy] of [[-20,-11],[-6,5],[9,-13],[20,9],[-11,22]]){
+  const motif=sub(decor,kind*32+8,40,16,16);
+  // Keep sample motifs off the wall cells and unrestored half.
+  for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+   const px=cx+dx-8+x,py=cy+dy-8+y;
+   const tx=Math.floor(px/32),ty=Math.floor(py/32);
+   const wall=tx===0||tx===11||ty===0||ty===7||(tx===4&&ty===2)||(tx===7&&ty===5);
+   const c=motif.p[y*16+x];
+   if(c&&!wall&&tx<6&&tx>0&&ty>0&&ty<7)put(preview,px,py,c);
+  }
+ }
 }
 copy(sub(vineRuns,0,0,64,32),preview,32,0,false,true);
 copy(sub(vineRuns,0,128,96,32),preview,160,0,false,true);

@@ -30,7 +30,7 @@ func _run() -> void:
 	for count in counts.values():
 		decorated_count += int(count)
 	if decorated_count < 7400 or decorated_count > 8200:
-		_fail("Layered density should be near 78 percent, without filling every tile.")
+		_fail("Cluster-anchor density should be near 78 percent.")
 		return
 	for y in range(rows.size()):
 		for x in range(rows[y].length()):
@@ -70,6 +70,48 @@ func _run() -> void:
 	if lengths.size() != 3 or orientations.size() != 2:
 		_fail("Must generate both orientations and every length.")
 		return
+	# Test shared stamp geometry across world-cell seams and actual
+	# source pixels on both sides of at least one seam, not just metadata.
+	var art := Decor.new()
+	var crossing := false
+	for y in range(-2, 8):
+		for x in range(-2, 8):
+			var cell := Vector2i(x, y)
+			var left: Array[Dictionary] = Decor.floor_stamps(cell, 43)
+			var right: Array[Dictionary] = Decor.floor_stamps(cell + Vector2i.RIGHT, 43)
+			var split: int = (x + 1) * 32
+			for stamp in left:
+				var rect: Rect2i = stamp["rect"]
+				if rect.position.x >= split or rect.end.x <= split:
+					continue
+				if stamp not in right:
+					_fail("A crossing stamp must be shared by both tiles.")
+					return
+				var img_a := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+				var img_b := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+				art.stamp_floor_cluster(img_a, cell, [stamp])
+				art.stamp_floor_cluster(img_b, cell + Vector2i.RIGHT, [stamp])
+				if img_a.get_used_rect().has_area() and img_b.get_used_rect().has_area():
+					crossing = true
+	if not crossing:
+		_fail("Expected actual visible flat artwork crossing a cell boundary.")
+		return
+	# Confirm the new vine sprites have visible contiguous pixels at seams.
+	for length in range(2, 5):
+		for variant in range(2):
+			for vertical in range(2):
+				for i in range(length - 1):
+					var a: Image = art.vine_sprite(Vector4i(length, i, variant, vertical), true)
+					var b: Image = art.vine_sprite(Vector4i(length, i + 1, variant, vertical), true)
+					var joined := false
+					for t in range(32):
+						var ca: Color = a.get_pixel(t, 31) if vertical == 1 else a.get_pixel(31, t)
+						var cb: Color = b.get_pixel(t, 0) if vertical == 1 else b.get_pixel(0, t)
+						if ca.a > 0.0 and cb.a > 0.0:
+							joined = true
+					if not joined:
+						_fail("Vine artwork must actually join across the seam.")
+						return
 	var game: Variant = load("res://scenes/graybox.tscn").instantiate()
 	root.add_child(game)
 	game._load_campaign(0)
@@ -84,7 +126,10 @@ func _run() -> void:
 	for y in range(1, game.rows.size() - 1):
 		for x in range(1, game.rows[y].length() - 1):
 			var cell := Vector2i(x, y)
-			if game.rows[y][x] == "." and Decor.floor_kind(cell, game.organic_floor.decoration_seed) >= 0:
+			if game.rows[y][x] != ".":
+				continue
+			var candidate: Dictionary = game.organic_floor._base_for(cell)
+			if candidate.image.get_data() != candidate.underlay.get_data():
 				chosen = cell
 				break
 		if chosen.x >= 0:
@@ -120,7 +165,7 @@ func _run() -> void:
 	if game.clean_cells != clean or game.player_pos != pos or game.remaining != time or game.lives != lives or game.dirty_count != dirty:
 		_fail("Art changes must leave attempt untouched.")
 		return
-	print("PASS: independent underlay, deterministic decoration seeds, flat pebbles, connected vines and no gameplay changes")
+	print("PASS: independent underlay, shared world-space floor clusters, actual connected vine pixels and no gameplay changes")
 	quit(0)
 
 

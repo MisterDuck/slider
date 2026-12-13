@@ -8,7 +8,10 @@ const FLOWER_PERCENT := 32
 const LITTER_PERCENT := 10
 const PEBBLE_PERCENT := 26
 const CLOVER_PERCENT := 10
-const LONG_VINE_PERCENT := 65
+const LONG_VINE_PERCENT := 85
+const PATCH_SIZE := 64
+const STAMP_SIZE := 16
+const PATCH_OFFSETS: Array[Vector2i] = [Vector2i(-20, -11), Vector2i(-6, 5), Vector2i(9, -13), Vector2i(20, 9), Vector2i(-11, 22)]
 const ROCK_PERCENT := 24
 const VINE_PERCENT := 30
 var atlas_image: Image
@@ -138,15 +141,45 @@ func sprite(kind: int, live: bool) -> Image:
 	return img
 
 
-func stamp_floor(target: Image, cell: Vector2i, art_seed: int, kind: int) -> void:
-	# Floor motifs occupy only the middle 16×16 of the sprite. Shifting
-	# by up to four pixels stays inside the cell, and avoids all corner
-	# bleed patches. No raised rock/vine art can enter this method.
-	if kind not in FLOOR_KINDS:
-		return
-	var img: Image = sprite(kind, true)
-	var offset := Vector2i(roll(cell, art_seed, 31, 9) - 4, roll(cell, art_seed, 32, 9) - 4)
-	# Crop transparent exterior before blend so the shifted rectangle
-	# is guaranteed to fit the 32px destination.
-	var src := Rect2i(8, 8, 16, 16)
-	target.blend_rect(img, src, src.position + offset)
+static func floor_stamps(cell: Vector2i, art_seed: int) -> Array[Dictionary]:
+	# Shared 64px world patches, not one motif per tile. Each anchor
+	# generates the same cluster regardless of requested tile or camera.
+	var result: Array[Dictionary] = []
+	var tile := Rect2i(cell * 32, Vector2i(32, 32))
+	var region := Vector2i(floori(float(tile.position.x) / PATCH_SIZE), floori(float(tile.position.y) / PATCH_SIZE))
+	for by in range(region.y - 1, region.y + 2):
+		for bx in range(region.x - 1, region.x + 2):
+			var anchor := Vector2i(bx, by)
+			var kind: int = floor_kind(anchor, art_seed)
+			if kind < 0:
+				continue
+			var center := anchor * PATCH_SIZE + Vector2i(32, 32)
+			center += Vector2i(roll(anchor, art_seed, 51, 21) - 10, roll(anchor, art_seed, 52, 21) - 10)
+			var count: int = 3 + roll(anchor, art_seed, 53, 3)
+			for i in range(count):
+				var offset: Vector2i = PATCH_OFFSETS[i]
+				offset += Vector2i(roll(anchor, art_seed, 61 + i, 11) - 5, roll(anchor, art_seed, 71 + i, 11) - 5)
+				# Similar motifs cluster, with occasional mixed flat details.
+				var stamp_kind: int = kind
+				if i > 0 and roll(anchor, art_seed, 81 + i, 100) < 25:
+					stamp_kind = FLOOR_KINDS[roll(anchor, art_seed, 91 + i, FLOOR_KINDS.size())]
+				var rect := Rect2i(center + offset - Vector2i(8, 8), Vector2i(STAMP_SIZE, STAMP_SIZE))
+				if rect.intersects(tile):
+					result.append({"kind": stamp_kind, "rect": rect, "anchor": anchor, "index": i})
+	return result
+
+
+func stamp_floor_cluster(target: Image, cell: Vector2i, stamps: Array[Dictionary]) -> void:
+	# Intersect a continuous world-space stamp with the requested tile.
+	# Neighbor tiles sample the identical source pixels, not new motifs.
+	var tile := Rect2i(cell * 32, Vector2i(32, 32))
+	for stamp in stamps:
+		var kind: int = int(stamp["kind"])
+		if kind not in FLOOR_KINDS:
+			continue
+		var rect: Rect2i = stamp["rect"]
+		var overlap := rect.intersection(tile)
+		if not overlap.has_area():
+			continue
+		var src := Rect2i(Vector2i(8, 8) + overlap.position - rect.position, overlap.size)
+		target.blend_rect(sprite(kind, true), src, overlap.position - tile.position)

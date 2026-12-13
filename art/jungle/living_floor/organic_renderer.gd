@@ -257,10 +257,10 @@ func _base_for(cell: Vector2i) -> Dictionary:
 	# mask with the grass, never float over unpainted gray or walls.
 	var underlay: Image = living
 	if layered_materials and decorations_enabled:
-		var kind: int = Decor.floor_kind(cell, decoration_seed)
-		if kind >= 0:
+		var stamps: Array[Dictionary] = Decor.floor_stamps(cell, decoration_seed)
+		if not stamps.is_empty():
 			living = underlay.duplicate()
-			decoration_layer.stamp_floor(living, cell, decoration_seed, kind)
+			decoration_layer.stamp_floor_cluster(living, cell, stamps)
 	var result := {"gray": ImageTexture.create_from_image(gray), "live": ImageTexture.create_from_image(living), "image": living, "gray_image": gray, "underlay": underlay}
 	base_cache[cell] = result
 	return result
