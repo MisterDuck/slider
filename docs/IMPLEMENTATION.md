@@ -218,3 +218,8 @@ User confirmed performance is good in-game and provided a screenshot showing wea
 ### Jungle floor material variety follow-up
 
 Following the diagonal restoration fix, continued floor polish by replacing the short repeating material pattern with deterministic world-anchor material selection, variant selection and mirrored sample phase offsets. Grayscale and living samples use identical layout coordinates, no dirt column selected, unchanged continuous blend and restoration masks. Layout descriptors cached and cleared with base cache. Added deterministic atlas bounds and variation assertions. Independent JavaScript reproduction of the hash sampled 128 anchors and found all four non-dirt materials (26/35/34/33 occurrences for columns 0/1/3/4). Godot tests and actual appearance/performance of this pass remain unverified. Updated CURRENT_STATUS.md and organic renderer guide.
+
+
+### Rounded jungle restoration corner polish
+
+Rounded exposed convex corners using a maximum four-native-pixel arc applied to the existing irregular edge margins. Radius shrinks with orthogonal neighbor fade, while diagonal bridges and concave notch closure remain intact. The existing mask border remains valid: at center distance 7.5, maximum margin 5.7 leaves at least 1.8px inside both edges, so the minimum rounded signed distance is 4 - sqrt(2*2.2^2) > 0.65. Independent JavaScript sampling across the allowed margin extremes verified opaque interior and unchanged side midpoints. Added profile and cache-interior smoke assertions. No gameplay or source artwork changes. Godot runtime and user visual review pending. Updated CURRENT_STATUS.md.

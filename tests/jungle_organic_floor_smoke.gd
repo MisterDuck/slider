@@ -17,6 +17,16 @@ func _run() -> void:
 	if Art.mask_alpha(center, Vector2i(0, 16), key) > 0.01 or Art.mask_alpha(center, Vector2i(16, 16), key) < 0.99:
 		_fail("Isolated cell must have a colored center and irregular gray margin.")
 		return
+	# The rounded profile trims exposed convex corners but preserves the
+	# straight side profiles and the opaque interior used by the cache.
+	if Art.rounded_corner_alpha(1.0, 1.0, 4.0) >= 0.5 or Art.rounded_corner_alpha(4.0, 1.0, 4.0) != 1.0 or Art.rounded_corner_alpha(1.8, 1.8, 4.0) != 1.0:
+		_fail("Rounded corner must soften the tip without changing the interior or straight sides.")
+		return
+	for y in range(Art.MASK_BORDER, Art.NATIVE - Art.MASK_BORDER):
+		for x in range(Art.MASK_BORDER, Art.NATIVE - Art.MASK_BORDER):
+			if Art.mask_alpha(center, Vector2i(x, y), 0) != 1.0:
+				_fail("Rounded exposed corners must preserve the cached opaque center.")
+				return
 	# Check all four diagonal-only joins, gradual closure and untouched
 	# side midpoints. The opposite cell must meet at the same corner.
 	for i in range(4, 8):

@@ -10,9 +10,12 @@ const NATIVE := 32
 const PATCH := 96
 const USE_VARIED_PATCH_LAYOUT := true # false restores the original repeating material field
 const JOIN_STEPS := 3
+const USE_ROUNDED_RESTORATION := true # false compares the previous exposed corner shape
+const CORNER_RADIUS := 4.0
 const CACHE_LIMIT := 1536
 # Maximum margin = 3.7 + 1.1 + 0.9, plus 0.65 for antialiasing.
 # At pixel-center distance >= 7.5, every edge and corner is opaque.
+# Rounded corners also satisfy this: 4 - sqrt(2 * 2.2^2) > 0.65.
 const MASK_BORDER := 7
 
 var atlas_image: Image
@@ -95,6 +98,16 @@ static func edge_alpha(distance: float, margin: float) -> float:
 	return smoothstep(maxf(0.0, margin - 0.65), margin + 0.65, distance)
 
 
+# Round the intersection of two exposed, irregular side margins. Distances
+# are measured relative to those margins, so the arc joins the existing
+# side profiles without introducing an independent square or hard step.
+static func rounded_corner_alpha(dx: float, dy: float, radius: float) -> float:
+	if radius <= 0.0 or dx >= radius or dy >= radius:
+		return 1.0
+	var q := Vector2(radius - dx, radius - dy)
+	return smoothstep(-0.65, 0.65, radius - q.length())
+
+
 static func mask_alpha(cell: Vector2i, pixel: Vector2i, key: int) -> float:
 	var phase := float(V3.variant(cell, 101)) * 0.19
 	var x := float(pixel.x) + 0.5
@@ -103,10 +116,26 @@ static func mask_alpha(cell: Vector2i, pixel: Vector2i, key: int) -> float:
 	var r := (key >> 2) & 3
 	var t := (key >> 4) & 3
 	var b := (key >> 6) & 3
-	var alpha := edge_alpha(x, edge_margin(pixel.y, cell.y * NATIVE + pixel.y, phase, l))
-	alpha = minf(alpha, edge_alpha(NATIVE - x, edge_margin(pixel.y, cell.y * NATIVE + pixel.y, phase + 1.7, r)))
-	alpha = minf(alpha, edge_alpha(y, edge_margin(pixel.x, cell.x * NATIVE + pixel.x, phase + 3.2, t)))
-	alpha = minf(alpha, edge_alpha(NATIVE - y, edge_margin(pixel.x, cell.x * NATIVE + pixel.x, phase + 4.1, b)))
+	var ml := edge_margin(pixel.y, cell.y * NATIVE + pixel.y, phase, l)
+	var mr := edge_margin(pixel.y, cell.y * NATIVE + pixel.y, phase + 1.7, r)
+	var mt := edge_margin(pixel.x, cell.x * NATIVE + pixel.x, phase + 3.2, t)
+	var mb := edge_margin(pixel.x, cell.x * NATIVE + pixel.x, phase + 4.1, b)
+	var alpha := edge_alpha(x, ml)
+	alpha = minf(alpha, edge_alpha(NATIVE - x, mr))
+	alpha = minf(alpha, edge_alpha(y, mt))
+	alpha = minf(alpha, edge_alpha(NATIVE - y, mb))
+	if USE_ROUNDED_RESTORATION:
+		# Only convex exposed corners round off; a joined side must remain
+		# continuous. The radius shrinks as either side neighbor restores.
+		var radius_scale := CORNER_RADIUS / JOIN_STEPS
+		if l < JOIN_STEPS and t < JOIN_STEPS:
+			alpha = minf(alpha, rounded_corner_alpha(x - ml, y - mt, radius_scale * (JOIN_STEPS - maxi(l, t))))
+		if r < JOIN_STEPS and t < JOIN_STEPS:
+			alpha = minf(alpha, rounded_corner_alpha(NATIVE - x - mr, y - mt, radius_scale * (JOIN_STEPS - maxi(r, t))))
+		if l < JOIN_STEPS and b < JOIN_STEPS:
+			alpha = minf(alpha, rounded_corner_alpha(x - ml, NATIVE - y - mb, radius_scale * (JOIN_STEPS - maxi(l, b))))
+		if r < JOIN_STEPS and b < JOIN_STEPS:
+			alpha = minf(alpha, rounded_corner_alpha(NATIVE - x - mr, NATIVE - y - mb, radius_scale * (JOIN_STEPS - maxi(r, b))))
 	# A diagonal gray cell can leave a small concave notch at a four-cell
 	# intersection. Once that neighbor fills, the notch closes as well.
 	var corners := [x + y, NATIVE - x + y, x + NATIVE - y, 2.0 * NATIVE - x - y]

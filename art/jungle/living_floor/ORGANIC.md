@@ -18,3 +18,7 @@ After importing in Godot, run tests/jungle_organic_floor_smoke.gd and previous s
 
 ## Material variety follow-up
 The in-game screenshot showed noticeably repeated root and stone compositions. The varied patch layout replaces the short repeating material sequence with deterministic world-anchor selections and offsets within the existing mirrored artwork. Both dormant and restored states use the same material, variant and offsets, so restoration identity and world-space blending remain intact. Patch layouts are cached; no new per-frame sampling or new assets. Set USE_VARIED_PATCH_LAYOUT false in organic_renderer.gd to compare the original layout. Added deterministic selection, valid source bounds and variation regression checks. Godot tests and visual review remain pending.
+
+
+## Rounded restoration corners
+Exposed convex corners now use a small rounded profile derived from the existing irregular side margins. Radius shrinks as side neighbors restore; fully joined sides, diagonal bridges and concave notch handling are retained. The four-native-pixel maximum radius preserves the seven-pixel mask-cache border. No changes to the grey or living source images, tile state, collision or fade duration. USE_ROUNDED_RESTORATION false compares the previous shape. Added corner profile and opaque-center assertions; Godot tests and visual confirmation pending.
