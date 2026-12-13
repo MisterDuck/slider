@@ -263,3 +263,7 @@ User confirmed the Charger/Spitter batch works. Added basic, triple (relative +/
 
 ### Triple shot tuning
 User confirmed all five weapons work in-game, but found ±45° spread too wide. Reduced triple shot to ±25° (50° total cone) as a reversible initial tuning choice pending playtest. Updated exact-angle test, specification, README and handoff. No other weapon or gameplay changes. Godot runtime verification of new angle pending.
+
+
+### Direct pickups and timed utilities
+Removed legacy fixed time pickups. Added single-instance campaign scheduler with approved timing, screen eligibility, expiration and weighted selection; mystery's 16 weight is retained in table but excluded until all outcomes implemented, an explicitly temporary normalization (84 total / 83 at life cap). Direct bronze/silver/gold, four weapons, independent speed/barrier/grip timers, extra life and warp implemented. Warp uses distinct result and preserves dirty tiles; no normal restoration celebration. Grip state ready for terrain mechanics. Barrier absorbs one damage event, timeout bypasses, continuous contact latch until separation is provisional. Added transient notification and placeholder pickup/effect visuals. Debug F1–F12 grant through real collection, release/generated disabled. Adapted old fixed-clock tests and added new pickup smoke. Godot runtime pending. Next mystery selection and all outcomes; then terrain. Handoff updated.

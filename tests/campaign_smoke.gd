@@ -119,11 +119,11 @@ func _run() -> void:
 		_fail("Retry must restore the current stage while retaining deducted lives.")
 		return
 	game.remaining = game.level_time + 10.0
-	game.player_pos = Vector2(game.time_pickup_pos) + Vector2(0.5, 0.5)
+	game.pickups.place("silver", game.player_pos)
 	game._collect_pickup()
 	game._collect_pickup()
-	if not game.time_pickup_collected or game.remaining != game.level_time + 10.0 + game.TIME_PICKUP_SECONDS:
-		_fail("The temporary clock must add seconds once, without a timer cap.")
+	if not game.pickups.active.is_empty() or game.remaining != game.level_time + 30.0:
+		_fail("Collected hourglass must add seconds once, without a timer cap.")
 		return
 	game._load_campaign(2)
 	game.phase = 1

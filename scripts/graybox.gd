@@ -5,6 +5,8 @@ const Generator = preload("res://scripts/level_generator.gd")
 const Rules = preload("res://scripts/tile_rules.gd")
 const EnemySystem = preload("res://scripts/enemy_system.gd")
 const Weapons = preload("res://scripts/weapon_rules.gd")
+const Pickups = preload("res://scripts/pickup_system.gd")
+const PickupArt = preload("res://scripts/pickup_art.gd")
 const ENABLE_DEBUG_WEAPON_KEYS := true # editor/debug builds only; remove once pickups are testable
 const ChameleonFrames = preload("res://art/chameleon/sprites/chameleon_frames.tres")
 const JungleArt = preload("res://art/jungle/jungle_renderer.gd")
@@ -30,7 +32,6 @@ const VIEW_CELLS := 12
 const VIEW_ORIGIN := Vector2(128, 96)
 const CANVAS_SIZE := Vector2(1024, 896)
 const SPEED := 4.0 # Tile widths per second; initial estimate from the reference video.
-const TIME_PICKUP_SECONDS := 25.0
 const RUN_LIVES := 3
 const MAX_LIVES := 9
 const DEFAULT_LEVEL_TIME := 120.0
@@ -59,10 +60,10 @@ const LEVELS := [
 	{"width": 24, "walls": [Vector3i(17, 3, 3), Vector3i(18, 7, 2)], "time": 150.0,
 		"enemies": [{"kind": "puff", "pos": Vector2(6.5, 4.5)}], "portals": [{"cell": Vector2i(6, 9)}]},
 	{"width": 28, "walls": [Vector3i(17, 2, 3), Vector3i(20, 6, 4), Vector3i(16, 9, 3)],
-		"time": 200.0, "time_pickup": Vector2i(24, 1),
+		"time": 200.0,
 		"enemies": [{"kind": "stalker", "pos": Vector2(18.5, 4.5)}]},
 	{"width": 32, "walls": [Vector3i(16, 2, 4), Vector3i(22, 5, 5), Vector3i(17, 8, 3)],
-		"time": 240.0, "time_pickup": Vector2i(28, 4),
+		"time": 240.0,
 		"enemies": [{"kind": "crawler", "pos": Vector2(19.5, 7.5), "waypoints": [Vector2(26.5, 7.5)]}], "portals": [{"cell": Vector2i(22, 9), "pool": {"wisp": 1.0}}]},
 	# Temporary combat fixture, not a final authored campaign level.
 	{"width": 24, "walls": [Vector3i(17, 3, 3), Vector3i(18, 7, 2)], "time": 150.0,
@@ -90,8 +91,12 @@ var rows: Array[String] = []
 var level_time := START_TIME
 var campaign_level := 0
 var lives := RUN_LIVES
-var time_pickup_pos := Vector2i(-1, -1)
-var time_pickup_collected := false
+var pickups := Pickups.new()
+var effects: Dictionary = {}
+var warped := false
+var contact_latched := false
+var pickup_notice := ""
+var pickup_notice_left := 0.0
 var enemy_system := EnemySystem.new()
 var enemy_definitions: Array = []
 var portal_definitions: Array = []
@@ -202,7 +207,12 @@ func _reset_board() -> void:
 			if rows[y][x] == ".":
 				dirty_count += 1
 	remaining = level_time
-	time_pickup_collected = false
+	pickups.reset(preset < 0)
+	effects.clear()
+	warped = false
+	contact_latched = false
+	pickup_notice = ""
+	pickup_notice_left = 0.0
 	enemy_system.reset(rows, enemy_definitions, portal_definitions, level_enemy_cap)
 	shots.clear()
 	shot_cooldown = 0.0
@@ -256,6 +266,8 @@ func _paint_overlap(animate_fade: bool = true) -> void:
 		enemy_system.clear()
 		shots.clear()
 		_equip_weapon("basic")
+		pickups.clear()
+		effects.clear()
 
 
 func _process(delta: float) -> void:
@@ -281,7 +293,7 @@ func _process(delta: float) -> void:
 			if visual_fades[cell] < 1.0:
 				visual_fades[cell] = minf(1.0, visual_fades[cell] + delta / COLOR_FADE_SECONDS)
 				changed = true
-		if phase == Phase.WON and scenery_fade < 1.0:
+		if phase == Phase.WON and not warped and scenery_fade < 1.0:
 			scenery_fade = minf(1.0, scenery_fade + delta / SCENERY_FADE_SECONDS)
 			changed = true
 		if changed:
@@ -299,6 +311,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	# Explicit debug-only seam, never available on certified generated maps.
 	if ENABLE_DEBUG_WEAPON_KEYS and OS.is_debug_build() and phase == Phase.PLAYING and preset < 0 and event is InputEventKey and event.pressed:
+		var pickup_index := [KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10, KEY_F11, KEY_F12].find(event.physical_keycode)
+		if pickup_index >= 0:
+			# Debug grant exercises the same collection and effect pipeline.
+			pickups.place(Pickups.DIRECT_KINDS[pickup_index], player_pos)
+			_collect_pickup()
+			_update_hud()
+			get_viewport().set_input_as_handled()
+			return
 		var debug_index := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5].find(event.physical_keycode)
 		if debug_index >= 0:
 			_equip_weapon(Weapons.KINDS[debug_index])
@@ -490,7 +510,6 @@ func _load_campaign(index: int) -> void:
 	campaign_level = index
 	var level: Dictionary = LEVELS[index]
 	level_time = float(level.get("time", DEFAULT_LEVEL_TIME))
-	time_pickup_pos = level.get("time_pickup", Vector2i(-1, -1))
 	enemy_definitions = level.get("enemies", [])
 	portal_definitions = level.get("portals", [])
 	level_enemy_cap = int(level.get("enemy_cap", EnemySystem.DEFAULT_CAP))
@@ -526,7 +545,6 @@ func _load_generated(next_preset: int, next_seed: int) -> bool:
 	seed = next_seed
 	rows = result.rows
 	level_time = result.time
-	time_pickup_pos = Vector2i(-1, -1)
 	enemy_definitions = []
 	portal_definitions = []
 	level_enemy_cap = EnemySystem.DEFAULT_CAP
@@ -543,20 +561,27 @@ func _physics_process(delta: float) -> void:
 		_lose_life(true)
 		_update_hud()
 		return
+	_tick_effects(delta)
+	_tick_weapon(delta)
+	pickups.tick(rows, _enemy_view(), lives, MAX_LIVES, delta)
+	_collect_pickup()
+	if phase != Phase.PLAYING:
+		_update_hud()
+		return
 	var direction := _direction()
 	if direction != Vector2.ZERO:
-		_move(direction, SPEED * delta)
+		_move(direction, _movement_speed() * delta)
 	if phase != Phase.PLAYING:
 		_update_hud()
 		return
 	shot_cooldown = maxf(0.0, shot_cooldown - delta)
-	_tick_weapon(delta)
 	_tick_projectile(delta)
 	# Existing enemy projectiles move before new volleys are emitted.
 	if enemy_system.tick_projectiles(rows, delta, player_pos, _enemy_view()):
-		_lose_life()
-		_update_hud()
-		return
+		_damage_player()
+		if phase != Phase.PLAYING:
+			_update_hud()
+			return
 	_tick_enemy(delta)
 	_tick_spawner(delta)
 	_check_contact()
@@ -580,7 +605,7 @@ func _move(direction: Vector2, distance: float) -> void:
 	direction = direction.normalized()
 	facing = direction
 	var left := distance
-	while left > 0.00001 and phase != Phase.WON:
+	while left > 0.00001 and phase != Phase.WON and phase != Phase.HIT and phase != Phase.LOST and phase != Phase.GAME_OVER:
 		var step_size := minf(left, Rules.MAX_SWEEP)
 		var candidate := player_pos + direction * step_size
 		if not Rules.can_occupy(rows, candidate):
@@ -606,10 +631,70 @@ func _move(direction: Vector2, distance: float) -> void:
 
 
 func _collect_pickup() -> void:
-	if preset < 0 and not time_pickup_collected and time_pickup_pos.x >= 0 and player_pos.distance_to(Vector2(time_pickup_pos) + Vector2(0.5, 0.5)) <= 0.45:
-		time_pickup_collected = true
-		remaining += TIME_PICKUP_SECONDS
-		queue_redraw()
+	if phase != Phase.PLAYING or preset >= 0:
+		return
+	var kind := pickups.collect(player_pos)
+	if not kind.is_empty():
+		_apply_pickup(kind)
+
+
+func _movement_speed() -> float:
+	return SPEED * (1.5 if effects.has("speed") else 1.0)
+
+
+func _tick_effects(delta: float) -> void:
+	if phase != Phase.PLAYING:
+		return
+	for kind in effects.keys():
+		effects[kind] = maxf(0.0, float(effects[kind]) - delta)
+		if float(effects[kind]) <= 0.0:
+			effects.erase(kind)
+	pickup_notice_left = maxf(0.0, pickup_notice_left - delta)
+
+
+func _apply_pickup(kind: String) -> void:
+	if phase != Phase.PLAYING:
+		return
+	var message := ""
+	match kind:
+		"bronze", "silver", "gold":
+			var seconds := int(Pickups.TIME_BONUSES[kind])
+			remaining += seconds
+			message = "+%d SEC" % seconds
+		"triple", "four", "eight", "bouncing":
+			_equip_weapon(kind)
+			message = Pickups.NAMES[kind]
+		"speed", "barrier", "grip":
+			effects[kind] = Pickups.EFFECT_DURATION
+			message = Pickups.NAMES[kind]
+		"life":
+			if lives < MAX_LIVES:
+				lives += 1
+				message = "+1 LIFE"
+		"warp":
+			warped = true
+			phase = Phase.WON
+			enemy_system.clear()
+			shots.clear()
+			pickups.clear()
+			effects.clear()
+			_equip_weapon("basic")
+			message = "WARP"
+	if not message.is_empty():
+		pickup_notice = message
+		pickup_notice_left = 1.4
+	queue_redraw()
+
+
+func _damage_player() -> void:
+	if phase != Phase.PLAYING:
+		return
+	if effects.has("barrier"):
+		effects.erase("barrier")
+		pickup_notice = "BLOCKED!"
+		pickup_notice_left = 1.4
+		return
+	_lose_life()
 
 
 func _equip_weapon(kind: String) -> bool:
@@ -718,8 +803,14 @@ func _lose_life(timed_out: bool = false) -> void:
 func _check_contact() -> void:
 	if phase != Phase.PLAYING:
 		return
-	if enemy_system.touches(player_pos):
-		_lose_life()
+	var touching := enemy_system.touches(player_pos)
+	if not touching:
+		contact_latched = false
+	elif not contact_latched:
+		# One continuous contact is one hit. A new contact after separation
+		# can hurt again; hostile projectiles remain independent.
+		contact_latched = true
+		_damage_player()
 
 
 func _update_hud() -> void:
@@ -754,7 +845,7 @@ func _update_hud() -> void:
 			hud.text = "PAUSED   |   Esc / Start or Enter / A: resume\nBackspace / B: menu"
 		Phase.WON:
 			if preset < 0:
-				hud.text = "LEVEL %d CLEAN!\n%s   Enter / A: %s     B: menu" % [campaign_level + 1, "Next level code: " + LEVEL_CODES[campaign_level + 1] if campaign_level + 1 < LEVELS.size() else "Campaign complete!", "next level" if campaign_level + 1 < LEVELS.size() else "finish campaign"]
+				hud.text = ("LEVEL %d WARPED!\n%s   Enter / A: %s     B: menu" if warped else "LEVEL %d CLEAN!\n%s   Enter / A: %s     B: menu") % [campaign_level + 1, "Next level code: " + LEVEL_CODES[campaign_level + 1] if campaign_level + 1 < LEVELS.size() else "Campaign complete!", "next level" if campaign_level + 1 < LEVELS.size() else "finish campaign"]
 			else:
 				hud.text = "ALL TILES CLEAN!   Seed: %d v%d   |   Enter / A: retry\nR / X: new seed    Backspace / B: menu" % [seed, Generator.VERSION]
 		Phase.LOST:
@@ -846,11 +937,17 @@ func _draw() -> void:
 	if USE_JUNGLE_V4:
 		JungleV4.draw_shadow(self, VIEW_ORIGIN + player_pos * CELL - Vector2(camera_x, 0), viewport)
 	# Existing object pass; the AnimatedSprite2D child renders above this node.
-	if preset < 0 and not time_pickup_collected and time_pickup_pos.x >= 0:
-		var clock_center := VIEW_ORIGIN + (Vector2(time_pickup_pos) + Vector2(0.5, 0.5)) * CELL - Vector2(camera_x, 0)
-		if viewport.has_point(clock_center):
-			draw_circle(clock_center, CELL * 0.22, Color("#73e5ec"))
-			draw_line(clock_center, clock_center + Vector2(0, -CELL * 0.14), Color("#123d51"), 2.0)
+	if not pickups.active.is_empty() and pickups.is_visible():
+		var pickup_center := VIEW_ORIGIN + Vector2(pickups.active.pos) * CELL - Vector2(camera_x, 0)
+		if viewport.has_point(pickup_center):
+			PickupArt.draw_orb(self, pickup_center, str(pickups.active.kind), 18.0)
+	if effects.has("barrier"):
+		var shield_center := VIEW_ORIGIN + player_pos * CELL - Vector2(camera_x, 0)
+		draw_arc(shield_center, CELL * 0.43, 0.0, TAU, 32, Color("#90eaff"), 3.0)
+	if pickup_notice_left > 0.0 and phase == Phase.PLAYING:
+		var notice_pos := VIEW_ORIGIN + player_pos * CELL - Vector2(camera_x, 0) + Vector2(-32, -34)
+		notice_pos = notice_pos.clamp(viewport.position + Vector2(4, 18), viewport.end - Vector2(170, 4))
+		draw_string(ThemeDB.fallback_font, notice_pos, pickup_notice, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#fff2ad"))
 	for enemy in enemy_system.enemies:
 		var foe_center := VIEW_ORIGIN + Vector2(enemy.pos) * CELL - Vector2(camera_x, 0)
 		if viewport.has_point(foe_center):
@@ -899,6 +996,7 @@ func _draw() -> void:
 func _draw_split_hud() -> void:
 	if USE_JUNGLE_V4:
 		JungleV4.draw_hud(self, preset, campaign_level + 1, LEVELS.size(), seed, remaining, lives, dirty_count, active_weapon, weapon_remaining)
+		_draw_effect_icons()
 		return
 	var font := ThemeDB.fallback_font
 	var ink := Color("#e7ead6")
@@ -929,6 +1027,19 @@ func _draw_split_hud() -> void:
 	draw_string(font, Vector2(250, 888), str(dirty_count), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, accent)
 	if preset < 0:
 		JungleV4.draw_weapon_icon(self, active_weapon, weapon_remaining)
+	_draw_effect_icons()
+
+
+func _draw_effect_icons() -> void:
+	var index := 0
+	for kind in ["speed", "barrier", "grip"]:
+		if not effects.has(kind):
+			continue
+		var center := Vector2(540 + index * 30, 880)
+		draw_rect(Rect2(center - Vector2(12, 12), Vector2(24, 24)), Color("#355346"))
+		if float(effects[kind]) > 3.0 or int(ceil(float(effects[kind]) * 6.0)) % 2 != 0:
+			PickupArt.draw_orb(self, center, kind, 9.0)
+		index += 1
 
 
 func _draw_heart(origin: Vector2) -> void:
