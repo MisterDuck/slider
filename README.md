@@ -3,6 +3,7 @@
 A planned original, controller-first PC game inspired by the tile-cleaning premise of the 1991 Game Gear title *Slider/Skweek*. It will use a new name, original levels, characters, art, and music. Alongside a handcrafted campaign, it will have a seeded random-level mode with verified winnable maps. The repository now contains an early playable graybox and a development plan. The existing `slider` repository name is historical project shorthand, not release branding.
 
 Read the current specification and implementation roadmap linked below before changing gameplay. The older development plan records prototype context and research.
+- [Automated QA guide](docs/QA.md) covers the Godot 4.8 runner, GdUnit4, deterministic bots, screenshots and reports.
 The [approved original-game direction](art/chameleon/PLAN.md) defines the chameleon theme, three-life arcade rules, and future mechanics. The prototype uses the original draft eight-direction chameleon sprite. Ground and walls now have a reversible [32px layered jungle art preview](art/jungle/v2/README.md); enemies, pickups and UI still use temporary visuals.
 
 For the original game's reference material, see the [categorized mechanics catalog](docs/research/mechanics-catalog.md): separate tables for **items and weapons, tile and obstacle types, monsters, and bonuses**, each with video timestamps, source links, and confidence notes. Our game uses its own designs and rules.

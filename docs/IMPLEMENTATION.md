@@ -2,29 +2,26 @@
 
 **Target:** [GAME_SPEC.md](GAME_SPEC.md) (decisions 1–158). Do not implement old mechanics from historical plans. This is an incremental task list for OpenCode, not a request to rewrite the game from scratch.
 
-**Baseline inspected:** main at 450e3f4983d15e542ecbbaceb6ef7de70290a65d, before the spec-only commits. Repository tree, project settings, graybox script, tile rules, generator, five smoke-test scripts, art asset guide and frame resource inspected via GitHub. Status below is based on source inspection, not a successful local Godot run. Uncommitted local changes are not visible here.
+**Baseline refreshed:** OpenCode Docker workspace, Godot `4.8.stable.official.6b1d9928d`, 2026-12-13. The project has 23 legacy smoke scripts, the Python orchestrator, pinned GdUnit4 6.2.3, two deterministic bot profiles, JSON/HTML/JUnit reports, optional Xvfb screenshots, export exclusions and a read-only QA agent/`/qa` command. Independent QA agent run: import/parser passed, **23/23 smoke and 4/4 GdUnit tests passed**; certified-witness bot seed `638013314` cleared 131/131 tiles in 3,609 fixed 60 Hz ticks; seeded-wander replay was deterministic. Latest report: `.godot/qa-reports/20261213T103728Z-ccfa24f5/report.json`; Xvfb screenshot: `.godot/qa-reports/20261213T101436Z-5fe143d2/campaign-screenshot.png`. Real controller feel and subjective art/audio still need manual review. GdUnit release docs list tested support through Godot 4.7.1; this project's import and scene/bot tests passed on Godot 4.8 stable, so revalidate compatibility on engine upgrades.
 
 ## Existing work to preserve and build on
 
 | System | Existing implementation | Status against target |
 |---|---|---|
-| Engine and entry scene | `project.godot`, Godot 4.8 compatibility configuration; `scenes/graybox.tscn`, 960×720 canvas | Reuse; verify installed editor and exports |
-| Simulation / UI | `scripts/graybox.gd` (738 lines at baseline), phase enum, input, run state, map rendering, enemies, projectiles and HUD all in one script | Working prototype structure; extract responsibilities incrementally |
-| Movement / collision | `scripts/tile_rules.gd`: 0.34 half-width, 60% overlap, 0.08 sweep; graybox normalizes movement, supports diagonal wall sliding, speed 4 | Keep shared rules; expand terrain support without changing current feel silently |
-| Camera | 44px cells, 12×12 visible board, fixed map height, horizontal clamped follow | Preserve baseline; resolve variable map-height policy before authoring wider variety |
-| Restoration | Logical clean-cell dictionary, count decreases at overlap, spawn paints immediately, visual fade 0.4s; scenery fade 0.8s on win | Reuse logic; remove score coupling, add typed objectives and destruction accounting |
-| Character | `art/chameleon/sprites/chameleon.png` 48×128, 24 frames (8×3 at 16×16); matching SpriteFrames; nearest filter, 2× visual scale, center/camera position, angle-based idle/walk | Integrated but draft artwork rejected by user; replacement priority, not a new movement system |
-| Combat | Single projectile, manual input, 0.5s cooldown, 8 tiles/s, swept collision and current viewport termination; multiple shots may coexist | Reuse; currently campaign-only, extend weapons/overlap hits, remove score |
-| Campaign | 3 hardcoded levels with widened base map, per-level time 150/200/240, stage advance, 3 lives, contact retry, game over | Retain useful fixtures; data-driven 99-level campaign and world tiers missing |
-| Level codes | Four-character keyboard/controller keypad, invalid/incomplete input handling, fresh runs, two prototype stage codes | Extend stable mapping for all levels, current code on game over, remove score; do not copy original game's codes |
-| Timer / retry | Pause gate, countdown, Phase.LOST on timeout; contact deducts lives, retry reset | Timeout currently does not deduct life; unify outcome handling |
-| Items | Fixed cyan clock on stages 2–3, +25s capped at stage timer +25 | Legacy behavior: replace with random pickup scheduler and uncapped time |
-| Enemies | Single patrol at 1.5/s and separate portal roamer at 1.2/s; 6s first and 12s retry delays; one portal roamer | Legacy behavior: general enemy collection, six AI types, configurable cap/interval/pools |
-| Generator | `scripts/level_generator.gd`: version 2, 18×12/26×12/34×12 presets, seeded static floor/wall placement, reachability, DFS completion witness, replay using TileRules, fallback, route-derived timer | Strong reusable foundation; certifies static floor/wall routes only, not dynamic enemies/hazards |
+| Engine and entry scene | Godot 4.8, `scenes/graybox.tscn`, 1024×896 canvas | QA runner enforces engine minor; release presets exclude test infrastructure |
+| Simulation / UI | `scripts/graybox.gd` coordinates state/input/rendering; tile, terrain, hazard, dynamic-floor, enemy, weapon, pickup and render helpers are extracted | Preserve seams; continue separating attempt/session state from rendering |
+| Movement / collision | `scripts/tile_rules.gd`: overlap footprint and swept collision; normalized 8-way controls with diagonal wall slide | Shared production rules are used by generator and fixed-tick bot |
+| Camera | 64px display cells, 12×12 viewport, fixed height with horizontal clamped follow | Preserve current square view and wide test fixtures |
+| Restoration | Typed required objectives, visual-only fading/neighbor joins, scenery color on victory | Keep all presentation transitions independent from objective completion |
+| Character / world art | SNES/Jungle renderers, theme switch, multi-direction mascot and layered backdrop/decorations | Current assets are review candidates; use QA screenshot for regression, user review for art approval |
+| Combat | Weapon rules and multi-shot list; 8 tiles/sec, 0.5s manual cooldown, 20s exclusive weapons, viewport collision, hostile projectiles | Tests cover cadence, trajectories, walls, onscreen/offscreen hits and types |
+| Campaign / session | Seven authored test fixtures, lives, contact/timeout, celebration/results, four-character codes, configurable enemies/portals | Fixtures remain development maps; target remains a 99-level campaign and endless mode |
+| Items / terrain | Random pickup scheduler, mystery effects, utility timers, slippery/slow/conveyor, teleport/trap/explosive/platform systems | Generated mode still excludes dynamic mechanics without certified verifier support |
+| Generator | Versioned deterministic wide maps, static validation and completion witnesses | Certifies static terrain only; does not claim dynamic/timed solvability |
 | Generated mode UI | Seed entry keyboard/controller, size presets, individual seeded maps, seed/version shown | Retain useful developer seed controls; replace player-facing flow with endless mode, carry lives, retry same map, new map on success |
 | Input | Keyboard and controller bindings, pause, separate code/seed entry, manual fire | Remapping/settings, menu flow, device handling and contextual input tests needed |
 | Art assets | Draft mascot atlas, frames, editable pixels.json, objects atlas, forest atlas, SVG previews, legacy splash atlas | Keep source/provenance; forest and splash superseded, score crystal excluded; current floor/walls/enemies/HUD placeholder rendering |
-| Tests | Five headless GDScript smoke scripts | Run first, keep valid coverage; update assertions tied to superseded scoring/pickups/portal/campaign/timeout |
+| Tests / QA | 23 headless GDScript smoke scripts, GdUnit4 6.2.3 SceneRunner/bot tests, fixed-tick profiles, Python JSON/HTML/JUnit runner, optional Xvfb screenshot | Current baseline 23/23 smoke + 4/4 GdUnit passed; use `/qa` and inspect `.godot/qa-reports/` |
 
 There is no committed final tileset, audio, 99-level data, production menu/HUD, public endless progression, or complete dynamic verifier in the inspected tree. No need to recreate functional basics before extending them.
 
@@ -40,23 +37,24 @@ There is no committed final tileset, audio, 99-level data, production menu/HUD, 
 
 ## Phase 0 — establish baseline (first coding task)
 
-- [ ] Run project in matching Godot version; verify keyboard, controller, camera, tile restoration, pause, code entry, shooting and current draft sprite.
-- [ ] Run all five existing smoke scripts; record results before changes. If editor unavailable, report that explicitly.
-- [ ] Capture current screenshots for comparison. Inspect local uncommitted changes; preserve them.
-- [ ] Establish a brief development log (commit, changed files, tests, known issues). Add repeatable test runner/CI if appropriate.
-- [ ] Confirm existing data paths and test dependencies before extracting logic.
+- [x] Run project import and headless test workflows using Godot 4.8 stable in the OpenCode Docker workspace. The QA screenshot uses Xvfb; user should still review visual/current controller feel on their PC.
+- [x] Run all legacy smoke scripts: 23/23 passed. Added GdUnit4 scene/action/bot/export-filter suite: 4/4 passed in the final baseline.
+- [x] Capture screenshot artifact with Xvfb and preserve outputs under ignored `.godot/qa-reports/`.
+- [x] Add repeatable `tools/run_qa.py`, pinned GdUnit4, QA bot profiles, JSON + HTML/JUnit reports, Windows/Linux export exclusions and read-only QA subagent/`/qa` command.
+- [x] Inspect and preserve user-local `project.godot` modifications and generated asset import sidecars; no user files were staged.
+- [x] Add `.github/workflows/qa.yml` to run Godot 4.8 QA on pushes and pull requests.
 
 Commands (from repo root; actual Godot executable may differ):
 
-```powershell
-godot --headless --path . --script res://tests/graybox_smoke.gd
-godot --headless --path . --script res://tests/campaign_smoke.gd
-godot --headless --path . --script res://tests/level_codes_smoke.gd
-godot --headless --path . --script res://tests/projectile_smoke.gd
-godot --headless --path . --script res://tests/generator_smoke.gd
+```bash
+python3 tools/run_qa.py --godot /tmp/opencode/Godot_v4.8-stable_linux.x86_64
+# Include a screenshot captured under Xvfb when visual review is useful:
+python3 tools/run_qa.py --godot /tmp/opencode/Godot_v4.8-stable_linux.x86_64 --visual
 ```
 
-The old tests explicitly check score, fixed clocks, old spawner cadence, fixed map height and timeout Phase.LOST; baseline tests are not assertions of final design. Replace obsolete expectations in the phase that changes them, without deleting valid regression coverage. Existing test coverage includes overlap/fades/collision, normalized diagonals, pause, completion, camera bounds, campaign retry/game over, code validation, projectile speed/cooldown/viewport, 96 deterministic generated maps and seed entry. These are test scripts observed in the repo; not tests run by this audit.
+The selected GdUnit4 release is documented for Godot through 4.7.1; its current scene/bot suite is verified against the project's Godot 4.8 stable binary. Recheck framework compatibility on engine upgrades. Framework comparison, bot profiles and report schema are documented in [QA.md](QA.md).
+
+Some inherited tests encode fixture-specific authored levels and tuning defaults; treat them as regression fixtures rather than final content requirements. Current automated coverage includes objective/fade/collision, movement, camera bounds, enemy/portal behavior, projectiles, pickups/effects, terrain/hazards/dynamic floor, campaign outcomes, level codes and 96 deterministic generated seeds. The QA runner imports the project, scans engine/script errors, runs both test layers and creates reproducible reports.
 
 ## Artwork progress — integrated scenery
 

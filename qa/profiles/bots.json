@@ -1,0 +1,19 @@
+{
+  "default": "certified_witness",
+  "profiles": {
+    "certified_witness": {
+      "strategy": "generator_witness",
+      "preset": 0,
+      "frames_per_edge": 15,
+      "max_frames": 30000,
+      "description": "Replays the generator's certified cardinal route through production InputMap actions at 60 fixed ticks per second."
+    },
+    "seeded_wander": {
+      "strategy": "seeded_wander",
+      "preset": 0,
+      "hold_frames": 15,
+      "frames": 1800,
+      "description": "Chooses deterministic cardinal directions and checks live positions remain occupiable."
+    }
+  }
+}
