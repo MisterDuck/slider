@@ -8,3 +8,6 @@ The user approved the original generated concept direction after rejecting the e
 - Enable/disable via `USE_MASCOT_SNES` in graybox.gd. Existing v3 and legacy sprite resources retained. Texture filtering nearest, scale 2×, center anchor; no logical size or collision change.
 
 Static validation: dimensions and transparency verified, 30 unique frames, preview inspected, Git blob SHA fabde31a0d1408f235f6eaf8ef1badac6b2c2504 matches local PNG. Godot not available in the assistant environment. Run the smoke suite and review the mascot in gameplay before finalizing. Original generated concept and edits made for this project; no third-party game art.
+
+### South-facing correction
+The user reported the straight-on pose looked wrong in an in-game screenshot. Direction mapping was correct; the old hand-built south row had oversized dark eyes, harsh outlines and an unusually tall crest. `south_v2.png` is a separate transparent 96×32 strip of three native frames using the existing 28-entry indexed palette (including transparency). Rounded head, smaller eye turrets with warm rings, a compact crest, tucked alternating feet. Only Frame_12–14 in SpriteFrames reference this strip; the original atlas remains byte-identical and every other direction and victory frame is unchanged. Static frame size and distinctness checked. In-engine appearance and subjective approval pending.

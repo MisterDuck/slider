@@ -343,3 +343,7 @@ Static seam follow-up: exact generator raster and independent world-anchor arith
 
 ### Coherent multi-tile decoration overlays
 Replaced individual clustered stamps with twenty complete irregular native patch overlays, five types and four variants each, sized 64×64, 96×64 or 64×96. 80px world anchor spacing and provisional 70% anchor occupancy; deterministic jitter, source clipping and immutable 20-image cache. Existing restoration masks and undecorated wall substrate unchanged. Increased vine stem thickness/contrast, added branchlets and occasional flowers, biased preferred lengths 20/35/45 toward 3–4 tiles subject to wall geometry. 85% eligible group chance retained. Static source inspection: all twenty patches occupy four quadrants, 24 vine seam checks passed. Updated engine regression for both-axis shared pixels, density and attempt preservation. Godot execution pending.
+
+
+### South-facing mascot correction
+User reported straight-on view looked wrong in screenshot. Direction mapping verified; issue is the previously hand-reconstructed south pose. Added separate transparent 96×32 `south_v2.png` strip using existing palette, softened rounded face, smaller eyes, compact crest, distinct alternating foot frames. Repointed only Frame_12–14; original atlas remains intact and all other directions/victory unchanged. Added source/region/size/transparency/animation checks to mascot smoke. Static preview inspected; Godot and user visual approval pending. No gameplay or Jungle changes.
