@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" shape-rendering="crispEdges">
+  <!-- Original 64px isometric-style pose study: more pixel detail, same mascot identity. -->
+  <!-- Back-plane curled tail. -->
+  <path d="M10 26h5v-7h6v-4h10v5h-7v4h-4v7h-5v7H7v-5h3z" fill="#20392d"/>
+  <path d="M12 27h4v-6h6v-4h6v3h-5v4h-4v7h-5v6h-9v-4h7z" fill="#398044"/>
+  <path d="M15 25h4v5h-4v5h-7v-3h4v-5h3z" fill="#6fc64a"/>
+  <path d="M15 27h4v3h-4v4h-3v-4h3z" fill="#20392d"/>
+  <path d="M10 32h3v2h-3zM21 20h4v2h-4z" fill="#a2dc53"/>
+  <!-- Four short feet under the projected body. -->
+  <path d="M18 35h8v4h-4v5h-7v-3h-3v-4h6zM39 39h8v3h5v5h-7v-3h-6z" fill="#20392d"/>
+  <path d="M18 37h6v2h-3v5h-6v-3h-2v-2h5zM40 41h6v2h4v2h-6v-3h-4z" fill="#5ab74c"/>
+  <path d="M15 42h3v2h-3zM45 44h3v2h-3z" fill="#f1d899"/>
+  <!-- Diamond body: distinct upper plane, beveled edge and visible darker side. -->
+  <path d="M20 19h8v-4h9v3h8v4h6v5h5v8h-5v5h-8v4h-12v-3h-9v-4h-7v-6h-5v-7h5v-5h5z" fill="#20392d"/>
+  <path d="M21 20h8v-3h8v3h8v3h6v5h4v6h-5v5h-8v3H31v-3h-9v-4h-7v-5h-4v-5h5v-5h5z" fill="#5ab74c"/>
+  <path d="M21 20h8v-3h8v3h8v3h6v3h-7v4h-8v4H25v-3h-8v-4h-4v-4h8z" fill="#91d54c"/>
+  <path d="M37 20h8v3h6v5h-7v4h-8v4H25v-3h12z" fill="#398044"/>
+  <path d="M19 24h7v3h-7zM27 20h6v2h-6zM29 28h6v3h-6z" fill="#b2e65b"/>
+  <path d="M29 37h12v3H30zM43 34h7v3h-7z" fill="#327542"/>
+  <path d="M25 35h6v2h-6zM38 25h5v2h-5z" fill="#d5a15a"/>
+  <!-- Raised head sits on the near/right corner of the diamond. -->
+  <path d="M36 10h8v3h6v4h4v9h-3v5h-9v3h-9v-4h-4v-9h4v-6h3z" fill="#20392d"/>
+  <path d="M37 12h8v3h5v4h3v6h-4v4h-8v3h-8v-4h-3v-8h4v-5h3z" fill="#70c64b"/>
+  <path d="M37 12h8v3h5v3h-8v3h-9v-4h4z" fill="#a0de51"/>
+  <path d="M46 18h5v3h-5zM36 25h6v3h-6z" fill="#458941"/>
+  <path d="M45 19h7v6h-2v3h-6v-3h-2v-4h3z" fill="#f4e6bd"/>
+  <path d="M49 21h4v4h-2v2h-3v-4h1z" fill="#3a3029"/>
+  <path d="M50 21h2v2h-2z" fill="#ffffff"/>
+  <path d="M40 28h5v2h-5z" fill="#20392d"/>
+  <!-- Crest follows the raised crown; each 2px block stays on the pixel grid. -->
+  <path d="M36 5h4v5h-4z" fill="#ed6684"/>
+  <path d="M40 3h4v7h-4z" fill="#f5be49"/>
+  <path d="M44 4h4v7h-4z" fill="#49b8d3"/>
+  <path d="M48 7h3v5h-3z" fill="#8763cc"/>
+  <path d="M34 8h3v4h-3z" fill="#f08d45"/>
+</svg>
